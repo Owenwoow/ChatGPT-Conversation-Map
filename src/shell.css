@@ -23,23 +23,57 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.dual-nav-quote-return[data-style="excerpt"] {
-  inline-size: fit-content;
-  max-inline-size: min(100%, 48ch);
-  gap: 6px;
-  padding-inline: 6px;
-  font: inherit;
-  font-size: .8125rem;
-}
-.dual-nav-quote-return[data-style="excerpt"]::after {
-  content: attr(data-caption);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 .dual-nav-quote-return:is(:hover, :focus-visible) {
   background: var(--main-surface-secondary, color-mix(in srgb, currentColor 8%, transparent));
   color: var(--text-primary, inherit);
+}
+.dual-nav-quote-return[data-style="excerpt"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.25rem;
+  grid-template-rows: auto auto;
+  align-items: center;
+  justify-items: start;
+  gap: 3px 16px;
+  box-sizing: border-box;
+  inline-size: fit-content;
+  min-inline-size: min(100%, 13rem);
+  max-inline-size: min(100%, 20rem);
+  block-size: auto;
+  margin-block: .625rem .25rem;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, #79a093 10%, transparent);
+  color: var(--text-primary, inherit);
+  font: inherit;
+  text-align: start;
+}
+.dual-nav-quote-return[data-style="excerpt"]::before {
+  content: attr(data-source-label);
+  grid-area: 1 / 1;
+  font-size: .6875rem;
+  line-height: 1.35;
+  font-weight: 550;
+  color: var(--text-secondary, color-mix(in srgb, currentColor 74%, transparent));
+}
+.dual-nav-quote-return[data-style="excerpt"]::after {
+  content: attr(data-caption);
+  grid-area: 2 / 1;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: .875rem;
+  line-height: 1.45;
+}
+.dual-nav-quote-return[data-style="excerpt"] svg {
+  grid-area: 1 / 2 / span 2;
+  justify-self: end;
+  color: var(--text-secondary, color-mix(in srgb, currentColor 70%, transparent));
+}
+.dual-nav-quote-return[data-style="excerpt"]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, #79a093 18%, transparent);
+  border-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 .dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 ::highlight(dual-nav-quote) { background-color: #ffda76; color: #292114; }

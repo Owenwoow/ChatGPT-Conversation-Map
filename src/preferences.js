@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const defaults = Object.freeze({
-    quoteReturnEnabled: true, quoteReturnStyle: 'link', quoteHighlight: true,
+    quoteReturnEnabled: true, quoteReturnStyle: 'excerpt', quoteHighlight: true,
     leftEnabled: true, hoverPreview: true, bookmarksEnabled: true,
     rightEnabled: true, outlineWidth: 'auto', autoExpand: true, autoCollapse: false,
     immersiveMode: false, collapseAnalysis: true, newChatTab: true, squareCorners: true,

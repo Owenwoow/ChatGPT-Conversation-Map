@@ -135,7 +135,7 @@
   }
 
   function createQuoteReturns({getSnapshot, onJump, signal}) {
-    let enabled = false, showHighlight = true, linkStyle = 'link';
+    let enabled = false, showHighlight = true, linkStyle = root.DualNav.preferences.defaults.quoteReturnStyle;
     let recent = null, attached = null, pending = null, highlightTimer = 0;
     const links = new Map(), buttons = new Map();
     function rememberSelection() {
@@ -206,7 +206,9 @@
           button.append(svg);
           button.className = 'dual-nav-quote-return';
           const excerpt = anchor.preview.replace(/^(.{96}).+$/u, '$1…');
-          const label = /^zh\b/i.test(document.documentElement.lang || navigator.language) ? '回到原文' : 'Back to passage';
+          const chinese = /^zh\b/i.test(document.documentElement.lang || navigator.language);
+          const label = chinese ? '回到原文' : 'Back to passage';
+          button.dataset.sourceLabel = chinese ? '引用原文' : 'Quoted passage';
           button.title = label;
           button.setAttribute('aria-label', label);
           button.setAttribute('aria-description', excerpt);

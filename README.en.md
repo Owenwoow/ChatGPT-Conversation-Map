@@ -24,7 +24,7 @@
 | What you want to do | How Conversation Map helps |
 | --- | --- |
 | Find an earlier question and answer. | The **conversation minimap** displays one tick per turn. Hover or focus a tick to preview an excerpt, then click to jump. Scroll the minimap in long chats. |
-| Resume reading after asking about a passage. | Select the **Back to passage** icon in the follow-up answer’s action row to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
+| Resume reading after asking about a passage. | Select the quote card below the follow-up answer to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
 | Return to an important turn later. | Add or remove **bookmarks** in the preview. Bookmarks for saved conversations stay on your device and survive page reloads. |
 | Read a specific section of a long answer. | The **hierarchical answer outline** recognizes H1–H6 headings, supports section jumps, highlights the current heading, and lets you expand or collapse branches individually or all at once. |
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
@@ -51,7 +51,7 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | Return to quoted text | On | Add a return link below a quoted follow-up. Turning this off stops tracking new quotes. Turning it back on restores existing links in the current chat. |
-| Link style | Toolbar icon | Show an icon alongside the answer actions when available, or a one-line excerpt below the answer. |
+| Link style | Quote card | Show a clickable excerpt below the answer. Choose Toolbar icon for a compact return action. |
 | Highlight the passage | On | Briefly highlight an exact match. If the text changes, a message identifies the fallback destination. |
 | Conversation map | On | Navigate earlier questions and answers on the left side of the page. |
 | Preview on hover | On | Show the question and answer when hovering over a tick. Keyboard focus still opens the preview when hover is off. |

@@ -90,25 +90,32 @@ module.exports = async function quoteReturnScenario(browser, popup) {
     await ask();
     await send(3, 'submit');
     await expect(button(3)).toHaveCount(1);
-    await expect(button(3)).toHaveAttribute('data-caption', '回到原文');
-
-    const reply = button(3);
-    await expect(reply.locator('svg')).toBeVisible();
-    expect(await reply.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
-    const article = page.locator('article').filter({has: page.locator('[data-message-id="a3"]')});
-    await article.evaluate(el => {
-      const row = document.createElement('div');
-      row.setAttribute('role', 'toolbar');
-      row.innerHTML = '<button data-testid="copy-turn-action-button">复制</button>';
-      el.append(row);
-    });
-    const toolbarButton = article.getByRole('toolbar').getByRole('button', {name: '回到原文'});
-    await expect(toolbarButton).toHaveCount(1);
-    await expect(reply).toHaveCount(0);
-    await toolbarButton.press('Enter');
-    await expect(page.locator('[data-message-id="a0"] .markdown p').nth(1)).toBeFocused();
-    await article.getByRole('toolbar').evaluate(el => el.remove());
-    await expect(reply).toHaveCount(1);
+    await expect(button(3)).toHaveAttribute('data-style', 'excerpt');
+    await expect(button(3)).toHaveAttribute('data-caption', '共同句子');
+    expect(await button(3).evaluate(el => getComputedStyle(el, '::after').content)).toContain('共同句子');
+    if (popup) {
+      await popup.locator('#quoteReturnStyle').selectOption('link');
+      await expect(button(3)).toHaveAttribute('data-style', 'link');
+      const reply = button(3);
+      await expect(reply.locator('svg')).toBeVisible();
+      expect(await reply.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none');
+      const article = page.locator('article').filter({has: page.locator('[data-message-id="a3"]')});
+      await article.evaluate(el => {
+        const row = document.createElement('div');
+        row.setAttribute('role', 'toolbar');
+        row.innerHTML = '<button data-testid="copy-turn-action-button">复制</button>';
+        el.append(row);
+      });
+      const toolbarButton = article.getByRole('toolbar').getByRole('button', {name: '回到原文'});
+      await expect(toolbarButton).toHaveCount(1);
+      await expect(reply).toHaveCount(0);
+      await toolbarButton.press('Enter');
+      await expect(page.locator('[data-message-id="a0"] .markdown p').nth(1)).toBeFocused();
+      await article.getByRole('toolbar').evaluate(el => el.remove());
+      await expect(reply).toHaveCount(1);
+      await popup.locator('#quoteReturnStyle').selectOption('excerpt');
+      await expect(button(3)).toHaveAttribute('data-style', 'excerpt');
+    }
 
     await select(2, '独立引用');
     await ask();
