@@ -24,7 +24,7 @@
 | What you want to do | How Conversation Map helps |
 | --- | --- |
 | Find an earlier question and answer. | The **conversation minimap** displays one tick per turn. Hover or focus a tick to preview an excerpt, then click to jump. Scroll the minimap in long chats. |
-| Resume reading after asking about a passage. | Select **↩ Back to passage** at the end of the follow-up answer to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
+| Resume reading after asking about a passage. | Select **Back to passage** at the end of the follow-up answer to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
 | Return to an important turn later. | Add or remove **bookmarks** in the preview. Bookmarks for saved conversations stay on your device and survive page reloads. |
 | Read a specific section of a long answer. | The **hierarchical answer outline** recognizes H1–H6 headings, supports section jumps, highlights the current heading, and lets you expand or collapse branches individually or all at once. |
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
