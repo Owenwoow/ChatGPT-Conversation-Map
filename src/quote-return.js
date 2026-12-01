@@ -112,6 +112,28 @@
     });
   }
 
+  function replyActionRow(answer) {
+    const turn = answer.closest(adapter.selectors.turn);
+    if (!turn) return null;
+    const actions = 'button[data-testid="copy-turn-action-button"],button[data-testid="good-response-turn-action-button"],button[data-testid="bad-response-turn-action-button"]';
+    for (const action of turn.querySelectorAll(actions)) {
+      const owner = action.closest(adapter.selectors.message);
+      if ((owner && owner !== answer) || action.closest('.markdown,pre') ||
+          !(answer.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (!owner) {
+        // Shared turn wrappers may also contain actions for the user's message.
+        const preceding = Array.from(turn.querySelectorAll(adapter.selectors.message)).filter(message =>
+          message.compareDocumentPosition(action) & Node.DOCUMENT_POSITION_FOLLOWING);
+        if (preceding.at(-1) !== answer) continue;
+      }
+      for (let row = action.parentElement; row && row !== turn && !row.contains(answer); row = row.parentElement) {
+        if (row.querySelector(adapter.selectors.message)) break;
+        if (row.matches('[role="toolbar"],[data-testid="message-actions"]') || row.querySelectorAll(actions).length > 1) return row;
+      }
+    }
+    return null;
+  }
+
   function createQuoteReturns({getSnapshot, onJump, signal}) {
     let enabled = false, showHighlight = true, linkStyle = 'link';
     let recent = null, attached = null, pending = null, highlightTimer = 0;
@@ -175,9 +197,17 @@
         if (!button) {
           button = document.createElement('button');
           button.type = 'button';
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('aria-hidden', 'true');
+          const path = document.createElementNS(svg.namespaceURI, 'path');
+          path.setAttribute('d', 'M8 4 4 8l4 4M5 8h10a4 4 0 0 1 4 4v1M5 16h9M5 20h6');
+          svg.append(path);
+          button.append(svg);
           button.className = 'dual-nav-quote-return';
           const excerpt = anchor.preview.replace(/^(.{96}).+$/u, '$1…');
           const label = /^zh\b/i.test(document.documentElement.lang || navigator.language) ? '回到原文' : 'Back to passage';
+          button.title = label;
           button.setAttribute('aria-label', label);
           button.setAttribute('aria-description', excerpt);
           button.addEventListener('click', event => onJump(anchor, event.detail === 0), {signal});
@@ -188,7 +218,9 @@
           button.dataset.caption = button.getAttribute(linkStyle === 'excerpt' ? 'aria-description' : 'aria-label');
         }
         // CSS keeps the control's caption out of the answer text and quote offsets.
-        if (button.parentNode !== answer || button !== answer.lastElementChild) answer.append(button);
+        const row = linkStyle === 'link' ? replyActionRow(answer) : null;
+        const parent = row || answer;
+        if (button.parentNode !== parent) parent.append(button);
       }
       for (const [id, button] of buttons) {
         if (!mounted.has(id)) { button.remove(); buttons.delete(id); }

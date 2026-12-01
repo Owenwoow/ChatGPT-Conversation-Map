@@ -1,42 +1,47 @@
-/* The generated caption keeps extension text out of ChatGPT's message body. */
 .dual-nav-quote-return {
   appearance: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  inline-size: fit-content;
-  max-inline-size: min(100%, 48ch);
-  min-inline-size: 0;
-  min-block-size: 28px;
-  margin-block: .5rem 0;
-  padding: 2px 5px 2px 0;
+  justify-content: center;
+  inline-size: 30px;
+  block-size: 30px;
+  flex: none;
+  padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: 8px;
   background: transparent;
-  color: var(--text-secondary, color-mix(in srgb, currentColor 74%, transparent));
-  font: inherit;
-  font-size: .8125rem;
-  line-height: 1.5;
-  text-align: start;
+  color: var(--text-secondary, color-mix(in srgb, currentColor 75%, transparent));
   cursor: pointer;
 }
-.dual-nav-quote-return::before {
-  content: "";
+.dual-nav-quote-return svg {
+  inline-size: 17px;
+  block-size: 17px;
   flex: none;
-  block-size: 1em;
-  border-inline-start: 2px solid var(--border-medium, color-mix(in srgb, currentColor 40%, transparent));
-  border-radius: 1px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-.dual-nav-quote-return::after {
+.dual-nav-quote-return[data-style="excerpt"] {
+  inline-size: fit-content;
+  max-inline-size: min(100%, 48ch);
+  gap: 6px;
+  padding-inline: 6px;
+  font: inherit;
+  font-size: .8125rem;
+}
+.dual-nav-quote-return[data-style="excerpt"]::after {
   content: attr(data-caption);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dual-nav-quote-return:is(:hover, :focus-visible) { color: var(--text-primary, inherit); }
-.dual-nav-quote-return:is(:hover, :focus-visible)::before { border-color: currentColor; }
-.dual-nav-quote-return:hover::after { text-decoration: underline; text-underline-offset: .22em; }
-.dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.dual-nav-quote-return:is(:hover, :focus-visible) {
+  background: var(--main-surface-secondary, color-mix(in srgb, currentColor 8%, transparent));
+  color: var(--text-primary, inherit);
+}
+.dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 ::highlight(dual-nav-quote) { background-color: #ffda76; color: #292114; }
 
 /* ChatGPT uses the same radius for the divider, the main pane and its clip. */
