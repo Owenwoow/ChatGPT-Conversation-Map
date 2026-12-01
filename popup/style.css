@@ -42,7 +42,6 @@ p, h1, h2 { margin: 0; }
 .eyebrow a { margin-inline-start: 3px; color: inherit; font-weight: 400; letter-spacing: normal; text-underline-offset: 2px; }
 .eyebrow a:hover, .eyebrow a:focus-visible { color: var(--accent); }
 h1 { font-size: 18px; font-weight: 650; line-height: 1.35; letter-spacing: -.025em; }
-.tagline { margin-top: 4px; color: var(--muted); font-size: 11px; }
 
 main {
   flex: 1;
@@ -55,7 +54,7 @@ main {
 }
 
 section + section { margin-top: 14px; }
-h2 { margin: 0 2px 7px; color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .035em; }
+h2 { margin: 0 2px 7px; color: var(--muted); font-size: 11px; font-weight: 650; letter-spacing: .035em; }
 .card { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: var(--surface); }
 
 .setting {
@@ -69,10 +68,15 @@ h2 { margin: 0 2px 7px; color: var(--muted); font-size: 10px; font-weight: 650; 
 }
 
 .setting + .setting { border-top: 1px solid var(--line); }
+.subsettings { border-top: 1px solid var(--line); margin-inline-start: 14px; }
+.subsettings .setting { padding-inline-start: 8px; }
+.card:has(#quoteReturnEnabled:not(:checked)) #quoteReturnEnabledOptions,
+.card:has(#leftEnabled:not(:checked)) #leftEnabledOptions,
+.card:has(#rightEnabled:not(:checked)) #rightEnabledOptions { display: none; }
 .setting:hover { background: var(--hover); }
 .setting-copy { min-width: 0; }
-.setting-title { display: block; font-size: 12px; font-weight: 550; }
-small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.setting-title { display: block; font-size: 13px; font-weight: 550; }
+small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 
 input[role="switch"] {
   appearance: none;

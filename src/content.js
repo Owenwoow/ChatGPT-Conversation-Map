@@ -5,7 +5,7 @@
   console.info(`[Dual Navigator] starting build ${build}`);
   const {adapter, ConversationStore, buildTree} = globalThis.DualNav;
   const store = new ConversationStore();
-  const defaults = {leftEnabled:true,rightEnabled:true,autoExpand:true,autoCollapse:false,outlineWidth:'auto',immersiveMode:false,collapseAnalysis:true};
+  const {defaults, readSetting} = globalThis.DualNav.preferences;
   let settings = {...defaults}, snapshot, turns = [], questionTurns = [], active = null, activeHeading = null;
   let currentKey = '', manualClosed = false, userClosed = false, compact = false, hovering = false, temporaryOpen = false;
   let wasStreaming = false, treeSignature = null, treeTurnId = null, railSignature = null, frame = 0, timer = 0;
@@ -330,16 +330,22 @@
     scrollToElement(element,behavior);
     schedulePosition();
   }
-  async function jumpToQuote(anchor) {
-    if(!contextAlive() || adapter.getKey()!==currentKey)return;
+  let pendingQuoteJump = null;
+  async function jumpToQuote(anchor, moveFocus) {
+    if(!settings.quoteReturnEnabled || !contextAlive() || adapter.getKey()!==currentKey)return;
     refresh();
     cancelNavigation();
     const token=navigation;
+    quoteReturns.clearHighlight();
     const source=turns.find(turn=>turn.assistant?.id===anchor.source);
     if(!source){notify('当前对话分支中找不到原回答。');return;}
     const lookup=()=>snapshot.messages.find(message=>message.id===anchor.source && message.role==='assistant')?.element;
     let element=lookup();
-    if(!element?.isConnected)element=await loadHistoricalTarget(source.id,lookup,token);
+    if(!element?.isConnected) {
+      pendingQuoteJump=token;
+      element=await loadHistoricalTarget(source.id,lookup,token);
+      if(pendingQuoteJump===token)pendingQuoteJump=null;
+    }
     if(!element || token!==navigation || !snapshot.main?.contains(element))return;
     const range=DualNav.resolveQuoteRange(element,anchor);
     const paragraph=anchor.paragraph && element.contains(anchor.paragraph) ? anchor.paragraph : null;
@@ -347,6 +353,16 @@
     const rect=match || (paragraph || element).getBoundingClientRect();
     const rootTop=scrollRoot===document.scrollingElement ? 0 : scrollRoot.getBoundingClientRect().top;
     scrollRoot.scrollBy({top:rect.top-rootTop-scrollRoot.clientHeight/3,behavior:'instant'});
+    if(moveFocus) {
+      const start=range?.startContainer;
+      const origin=(start?.nodeType===Node.TEXT_NODE ? start.parentElement : start) || paragraph || element;
+      const target=origin.closest('p,li,blockquote,pre,td,th,h1,h2,h3,h4,h5,h6') || origin;
+      if(!target.hasAttribute('tabindex')) {
+        target.setAttribute('tabindex','-1');
+        target.addEventListener('blur',()=>{if(target.getAttribute('tabindex')==='-1')target.removeAttribute('tabindex');},{once:true});
+      }
+      target.focus({preventScroll:true});
+    }
     if(match){$('.status').hidden=true;quoteReturns.highlight(range);}
     else notify(paragraph?'原句已变化，已回到原段落。':'未能确认原句，已回到原回答。');
     schedulePosition();
@@ -355,9 +371,11 @@
   function bookmarkKey(key, id) {return bookmarkPrefix(key)+encodeURIComponent(id);}
   function updateBookmarkButton() {
     if(!contextAlive())return;
-    const marked=bookmarks.has(previewTurnId);
+    if(!settings.bookmarksEnabled && shadow.activeElement===bookmarkButton)previewTick?.focus({preventScroll:true});
+    bookmarkButton.hidden=!settings.bookmarksEnabled;
+    const marked=settings.bookmarksEnabled && bookmarks.has(previewTurnId);
     const stable=previewTurnId && !previewTurnId.startsWith('local-') && !adapter.isDraftKey(currentKey);
-    bookmarkButton.disabled=!stable || bookmarkLoading || bookmarkWrites.has(bookmarkKey(currentKey,previewTurnId)) || !hasStorage();
+    bookmarkButton.disabled=!settings.bookmarksEnabled || !stable || bookmarkLoading || bookmarkWrites.has(bookmarkKey(currentKey,previewTurnId)) || !hasStorage();
     bookmarkButton.setAttribute('aria-pressed',String(marked));
     bookmarkButton.setAttribute('aria-label',marked?'取消标记此轮对话':'标记此轮对话');
     bookmarkButton.title=stable?(marked?'取消标记':'标记此轮对话'):(adapter.isDraftKey(currentKey)?'会话保存后可标记此轮对话':'当前轮次暂不可标记');
@@ -366,7 +384,7 @@
     if(!contextAlive())return;
     const version=++bookmarkVersion;
     if(bookmarkRoute!==key){bookmarkRoute=key;bookmarks=new Set();}
-    bookmarkLoading=hasStorage() && !adapter.isDraftKey(key);
+    bookmarkLoading=settings.bookmarksEnabled && hasStorage() && !adapter.isDraftKey(key);
     updateBookmarkButton();
     if(!bookmarkLoading){renderRail();return;}
     try {chrome.storage.local.get(null).then(items=>{
@@ -428,9 +446,11 @@
         if(!tick) {
           tick=button('对话','tick',()=>jumpToTurn(turn.id));
           tick.dataset.id=turn.id;
-          tick.addEventListener('mouseenter',()=>showPreview(turns.find(t=>t.id===turn.id)||turn,tick));
+          const previewTurn=()=>showPreview(turns.find(t=>t.id===turn.id)||turn,tick);
+          tick.addEventListener('mouseenter',()=>{if(settings.hoverPreview)previewTurn();});
           tick.addEventListener('focus',()=>{
-            revealRailTick(tick);showPreview(turns.find(t=>t.id===turn.id)||turn,tick);
+            revealRailTick(tick);
+            if(settings.hoverPreview || tick.matches(':focus-visible'))previewTurn();
           });
           tick.addEventListener('keydown',event=>{if(event.key==='Tab'&&!event.shiftKey&&!bookmarkButton.disabled&&!preview.hidden){event.preventDefault();bookmarkButton.focus();}});
           tick.addEventListener('mouseleave',schedulePreviewHide);
@@ -446,8 +466,9 @@
       const turn=questionTurns[index];
       const isActive=tick.dataset.id===active?.id;
       tick.classList.toggle('active',isActive);
-      tick.classList.toggle('marked',bookmarks.has(tick.dataset.id));
-      tick.setAttribute('aria-label',`第 ${index+1} 轮：${turn.user?.text?.slice(0,60)||'对话'}${bookmarks.has(turn.id)?'，已标记':''}`);
+      const marked=settings.bookmarksEnabled && bookmarks.has(turn.id);
+      tick.classList.toggle('marked',marked);
+      tick.setAttribute('aria-label',`第 ${index+1} 轮：${turn.user?.text?.slice(0,60)||'对话'}${marked?'，已标记':''}`);
       if(isActive)tick.setAttribute('aria-current','step');else tick.removeAttribute('aria-current');
     }
     if(focused?.classList.contains('tick') && shadow.activeElement!==focused) {
@@ -819,7 +840,7 @@
     }
   },{capture:true,signal:lifecycle.signal});
   window.addEventListener('click',e=>{
-    if (e.isTrusted && e.button === 0 && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
+    if (settings.newChatTab && settingsReady && e.isTrusted && e.button === 0 && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
         extensionRuntime && contextAlive() && adapter.isNewChatControl(e.target)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -884,28 +905,47 @@
   routeInterval=setInterval(()=>{
     if(contextAlive()&&(adapter.getKey()!==currentKey||(!document.hidden&&!snapshot?.main?.isConnected)))scheduleScan();
   },800);
-  if(hasStorage()) {
+  let settingsReady=!hasStorage();
+  function applySettings(values) {
+    for(const key of Object.keys(values))settings[key]=readSetting(key,values[key]);
+    if('squareCorners' in values)host.dataset.squareCorners=String(settings.squareCorners);
+    if('collapseAnalysis' in values)syncAnalysisSetting(settings.collapseAnalysis);
+    if(!settings.immersiveMode)cancelImmersive();
+    if('hoverPreview' in values && !settings.hoverPreview && !preview.matches(':focus-within') &&
+        !previewTick?.matches(':focus-visible'))preview.hidden=true;
+    if('bookmarksEnabled' in values && currentKey)loadBookmarks(currentKey);
+    if('quoteReturnEnabled' in values || 'quoteReturnStyle' in values || 'quoteHighlight' in values) {
+      quoteReturns.configure(settings);
+      if(!settings.quoteReturnEnabled && pendingQuoteJump!==null && pendingQuoteJump===navigation) {
+        cancelNavigation();
+        $('.status').hidden=true;
+      }
+      if(snapshot)quoteReturns.update(snapshot,turns);
+    }
+  }
+  if(!settingsReady) {
     try {
       const changedDuringLoad={};
       chrome.storage.local.get(defaults).then(value=>{
         if(!contextAlive())return;
-        settings={...defaults,...value,...changedDuringLoad};
-        syncAnalysisSetting(settings.collapseAnalysis);
+        settingsReady=true;
+        applySettings({...defaults,...value,...changedDuringLoad});
         scheduleScan();
       }).catch(()=>{contextAlive();});
       chrome.storage.onChanged.addListener((changes,area)=>{
         if(!contextAlive() || area!=='local')return;
+        const values={};
         for(const key of Object.keys(defaults)) {
           if(!changes[key])continue;
-          settings[key]=changes[key].newValue??defaults[key];
-          changedDuringLoad[key]=settings[key];
+          values[key]=changes[key].newValue;
+          if(!settingsReady)changedDuringLoad[key]=values[key];
         }
-        if(changes.collapseAnalysis)syncAnalysisSetting(settings.collapseAnalysis);
-        if(!settings.immersiveMode)cancelImmersive();
+        // Wait for the complete snapshot so unrelated changes cannot enable capture early.
+        if(settingsReady)applySettings(values);
         if(Object.keys(changes).some(key=>key.startsWith(bookmarkPrefix(currentKey))))loadBookmarks(currentKey);
         scheduleScan();
       });
     } catch(error) {if(contextAlive())throw error;}
-  }
+  } else applySettings(defaults);
   refresh();
 })();

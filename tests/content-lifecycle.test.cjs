@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const model = require('../src/model.js');
 
-const source = ['quote-return.js', 'content.js'].map(file =>
+const source = ['preferences.js', 'quote-return.js', 'content.js'].map(file =>
   fs.readFileSync(path.join(__dirname, '../src', file), 'utf8')).join('\n');
 
 function setup() {

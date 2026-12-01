@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '../popup/index.html'), 'utf8');
-const script = fs.readFileSync(path.join(__dirname, '../popup/settings.js'), 'utf8');
+const script = ['../src/preferences.js', '../popup/settings.js'].map(file => fs.readFileSync(path.join(__dirname, file), 'utf8')).join('\n');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function deferred() {
@@ -58,7 +58,7 @@ test('设置页跟随浏览器界面语言，中文地区变体使用简体中�
     const chinese = /^zh/i.test(language);
     assert.equal(page.document.documentElement.lang, chinese ? 'zh-CN' : 'en');
     assert.equal(page.input('installedVersion').textContent, 'v2.4.10');
-    assert.equal(page.input('leftLabel').textContent, chinese ? '对话小地图' : 'Conversation map');
+    assert.equal(page.input('leftLabel').textContent, chinese ? '显示对话小地图' : 'Show conversation map');
     assert.equal(page.input('blockCopyLabel').textContent, chinese ? '图块复制' : 'Copy content blocks');
     assert.match(page.document.title, chinese ? /设置/ : /Settings/);
     for (const element of page.elements.filter(element => element.dataset.i18n && element !== page.status)) {

@@ -63,4 +63,12 @@ module.exports = async function newChatScenario(page) {
   await expect(nav).toHaveAttribute('data-clicked', '＋');
   await nav.getByText('搜索').click({modifiers:['Control']});
   await expect(nav).toHaveAttribute('data-clicked', '搜索');
+  await worker.evaluate(() => chrome.storage.local.set({squareCorners:false, newChatTab:false}));
+  await expect(nav.locator('[data-app-shell-workspace]')).toHaveCSS('border-top-left-radius', '16px');
+  await icon.click({modifiers:['Control']});
+  await expect(page).toHaveURL('https://chatgpt.com/');
+  await expect(page.locator('#test-draft')).toHaveValue('');
+  expect(await listTabs()).toHaveLength(before.length);
+  await worker.evaluate(() => chrome.storage.local.remove(['squareCorners','newChatTab']));
+  await expect(nav.locator('[data-app-shell-workspace]')).toHaveCSS('border-top-left-radius', '0px');
 };

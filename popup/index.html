@@ -12,45 +12,79 @@
     <div class="brand">
       <p class="eyebrow">ChatGPT <a id="installedVersion" href="https://github.com/Owenwoow/ChatGPT-Conversation-Map/releases/latest" target="_blank" rel="noopener noreferrer"></a></p>
       <h1 data-i18n="appName">Conversation Map</h1>
-      <p class="tagline" data-i18n="tagline">Find your way through long conversations.</p>
     </div>
   </header>
 
   <main>
-    <section aria-labelledby="navigationTitle">
-      <h2 id="navigationTitle" data-i18n="navigationTitle">Navigation</h2>
+    <section aria-labelledby="quoteTitle">
+      <h2 id="quoteTitle" data-i18n="quoteTitle">Quoted follow-ups</h2>
       <div class="card">
-        <label class="setting" for="leftEnabled">
-          <span class="setting-copy"><span id="leftLabel" class="setting-title" data-i18n="leftLabel">Conversation map</span><small id="leftHint" data-i18n="leftHint">Jump between turns on the left.</small></span>
-          <input type="checkbox" id="leftEnabled" role="switch" aria-labelledby="leftLabel" aria-describedby="leftHint" disabled>
+        <label class="setting" for="quoteReturnEnabled">
+          <span class="setting-copy"><span id="quoteReturnEnabledLabel" class="setting-title" data-i18n="quoteReturnEnabledLabel">Return to quoted text</span><small id="quoteReturnEnabledHint" data-i18n="quoteReturnEnabledHint">Add a return link at the end of a follow-up answer.</small></span>
+          <input type="checkbox" id="quoteReturnEnabled" role="switch" aria-labelledby="quoteReturnEnabledLabel" aria-describedby="quoteReturnEnabledHint" disabled>
         </label>
-        <label class="setting" for="rightEnabled">
-          <span class="setting-copy"><span id="rightLabel" class="setting-title" data-i18n="rightLabel">Response outline</span><small id="rightHint" data-i18n="rightHint">Browse response headings on the right.</small></span>
-          <input type="checkbox" id="rightEnabled" role="switch" aria-labelledby="rightLabel" aria-describedby="rightHint" disabled>
-        </label>
-        <label class="setting width-setting" for="outlineWidth">
-          <span class="setting-copy"><span id="widthLabel" class="setting-title" data-i18n="widthLabel">Outline width</span><small id="widthHint" data-i18n="widthHint">Adapts to the available space.</small></span>
-          <select id="outlineWidth" aria-labelledby="widthLabel" aria-describedby="widthHint" disabled>
-            <option value="auto" data-i18n="widthAuto">Auto</option>
-            <option value="narrow" data-i18n="widthNarrow">Narrow · 240 px</option>
-            <option value="medium" data-i18n="widthMedium">Medium · 320 px</option>
-            <option value="wide" data-i18n="widthWide">Wide · 400 px</option>
-          </select>
-        </label>
+        <div class="subsettings" id="quoteReturnEnabledOptions">
+          <label class="setting" for="quoteReturnStyle">
+            <span class="setting-copy"><span id="quoteReturnStyleLabel" class="setting-title" data-i18n="quoteReturnStyleLabel">Link style</span><small id="quoteReturnStyleHint" data-i18n="quoteReturnStyleHint">Long excerpts fit on one line.</small></span>
+            <select id="quoteReturnStyle" aria-labelledby="quoteReturnStyleLabel" aria-describedby="quoteReturnStyleHint" disabled>
+              <option value="link" data-i18n="styleLink">Return link</option>
+              <option value="excerpt" data-i18n="styleExcerpt">Quoted excerpt</option>
+            </select>
+          </label>
+          <label class="setting" for="quoteHighlight">
+            <span class="setting-copy"><span id="quoteHighlightLabel" class="setting-title" data-i18n="quoteHighlightLabel">Highlight the passage</span><small id="quoteHighlightHint" data-i18n="quoteHighlightHint">Briefly highlight the selected words when you return.</small></span>
+            <input type="checkbox" id="quoteHighlight" role="switch" aria-labelledby="quoteHighlightLabel" aria-describedby="quoteHighlightHint" disabled>
+          </label>
+        </div>
       </div>
     </section>
 
-    <section aria-labelledby="behaviorTitle">
-      <h2 id="behaviorTitle" data-i18n="behaviorTitle">Outline behavior</h2>
+    <section aria-labelledby="mapTitle">
+      <h2 id="mapTitle" data-i18n="mapTitle">Conversation map</h2>
       <div class="card">
-        <label class="setting" for="autoExpand">
-          <span class="setting-copy"><span id="expandLabel" class="setting-title" data-i18n="expandLabel">Auto-expand while generating</span><small id="expandHint" data-i18n="expandHint">Show the outline as new headings appear.</small></span>
-          <input type="checkbox" id="autoExpand" role="switch" aria-labelledby="expandLabel" aria-describedby="expandHint" disabled>
+        <label class="setting" for="leftEnabled">
+          <span class="setting-copy"><span id="leftLabel" class="setting-title" data-i18n="leftLabel">Show conversation map</span><small id="leftHint" data-i18n="leftHint">Jump between turns on the left.</small></span>
+          <input type="checkbox" id="leftEnabled" role="switch" aria-labelledby="leftLabel" aria-describedby="leftHint" disabled>
         </label>
-        <label class="setting" for="autoCollapse">
-          <span class="setting-copy"><span id="collapseLabel" class="setting-title" data-i18n="collapseLabel">Auto-collapse</span><small id="collapseHint" data-i18n="collapseHint">Collapse when you leave. Manually opened outlines stay open.</small></span>
-          <input type="checkbox" id="autoCollapse" role="switch" aria-labelledby="collapseLabel" aria-describedby="collapseHint" disabled>
+        <div class="subsettings" id="leftEnabledOptions">
+          <label class="setting" for="hoverPreview">
+            <span class="setting-copy"><span id="hoverPreviewLabel" class="setting-title" data-i18n="hoverPreviewLabel">Preview on hover</span><small id="hoverPreviewHint" data-i18n="hoverPreviewHint">Hover over a tick to read the question and answer.</small></span>
+            <input type="checkbox" id="hoverPreview" role="switch" aria-labelledby="hoverPreviewLabel" aria-describedby="hoverPreviewHint" disabled>
+          </label>
+          <label class="setting" for="bookmarksEnabled">
+            <span class="setting-copy"><span id="bookmarksEnabledLabel" class="setting-title" data-i18n="bookmarksEnabledLabel">Turn bookmarks</span><small id="bookmarksEnabledHint" data-i18n="bookmarksEnabledHint">Show saved marks and the bookmark button.</small></span>
+            <input type="checkbox" id="bookmarksEnabled" role="switch" aria-labelledby="bookmarksEnabledLabel" aria-describedby="bookmarksEnabledHint" disabled>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="outlineTitle">
+      <h2 id="outlineTitle" data-i18n="outlineTitle">Response outline</h2>
+      <div class="card">
+        <label class="setting" for="rightEnabled">
+          <span class="setting-copy"><span id="rightLabel" class="setting-title" data-i18n="rightLabel">Show response outline</span><small id="rightHint" data-i18n="rightHint">Browse response headings on the right.</small></span>
+          <input type="checkbox" id="rightEnabled" role="switch" aria-labelledby="rightLabel" aria-describedby="rightHint" disabled>
         </label>
+        <div class="subsettings" id="rightEnabledOptions">
+          <label class="setting width-setting" for="outlineWidth">
+            <span class="setting-copy"><span id="widthLabel" class="setting-title" data-i18n="widthLabel">Outline width</span><small id="widthHint" data-i18n="widthHint">Adapts to the available space.</small></span>
+            <select id="outlineWidth" aria-labelledby="widthLabel" aria-describedby="widthHint" disabled>
+              <option value="auto" data-i18n="widthAuto">Auto</option>
+              <option value="narrow" data-i18n="widthNarrow">Narrow · 240 px</option>
+              <option value="medium" data-i18n="widthMedium">Medium · 320 px</option>
+              <option value="wide" data-i18n="widthWide">Wide · 400 px</option>
+            </select>
+          </label>
+          <label class="setting" for="autoExpand">
+            <span class="setting-copy"><span id="expandLabel" class="setting-title" data-i18n="expandLabel">Auto-expand while generating</span><small id="expandHint" data-i18n="expandHint">Show the outline as new headings appear.</small></span>
+            <input type="checkbox" id="autoExpand" role="switch" aria-labelledby="expandLabel" aria-describedby="expandHint" disabled>
+          </label>
+          <label class="setting" for="autoCollapse">
+            <span class="setting-copy"><span id="collapseLabel" class="setting-title" data-i18n="collapseLabel">Auto-collapse</span><small id="collapseHint" data-i18n="collapseHint">Collapse when you leave. Manually opened outlines stay open.</small></span>
+            <input type="checkbox" id="autoCollapse" role="switch" aria-labelledby="collapseLabel" aria-describedby="collapseHint" disabled>
+          </label>
+        </div>
       </div>
     </section>
 
@@ -65,12 +99,20 @@
           <span class="setting-copy"><span id="immersiveLabel" class="setting-title" data-i18n="immersiveLabel">Immersive mode</span><small id="immersiveHint" data-i18n="immersiveHint">Hide the ChatGPT sidebar after the second message in a conversation.</small></span>
           <input type="checkbox" id="immersiveMode" role="switch" aria-labelledby="immersiveLabel" aria-describedby="immersiveHint" disabled>
         </label>
+        <label class="setting" for="squareCorners">
+          <span class="setting-copy"><span id="squareCornersLabel" class="setting-title" data-i18n="squareCornersLabel">Straight sidebar edge</span><small id="squareCornersHint" data-i18n="squareCornersHint">Square off the corners where the sidebar meets the chat.</small></span>
+          <input type="checkbox" id="squareCorners" role="switch" aria-labelledby="squareCornersLabel" aria-describedby="squareCornersHint" disabled>
+        </label>
       </div>
     </section>
 
     <section aria-labelledby="toolsTitle">
-      <h2 id="toolsTitle" data-i18n="toolsTitle">Content tools</h2>
+      <h2 id="toolsTitle" data-i18n="toolsTitle">Chat tools</h2>
       <div class="card">
+        <label class="setting" for="newChatTab">
+          <span class="setting-copy"><span id="newChatTabLabel" class="setting-title" data-i18n="newChatTabLabel">Ctrl + click for a new tab</span><small id="newChatTabHint" data-i18n="newChatTabHint">Use Ctrl + click on New chat to keep the current chat open.</small></span>
+          <input type="checkbox" id="newChatTab" role="switch" aria-labelledby="newChatTabLabel" aria-describedby="newChatTabHint" disabled>
+        </label>
         <label class="setting" for="blockCopyEnabled">
           <span class="setting-copy"><span id="blockCopyLabel" class="setting-title" data-i18n="blockCopyLabel">Copy content blocks</span><small id="blockCopyHint" data-i18n="blockCopyHint">Show a copy button on static diagrams and cards.</small></span>
           <input type="checkbox" id="blockCopyEnabled" role="switch" aria-labelledby="blockCopyLabel" aria-describedby="blockCopyHint" disabled>
@@ -82,6 +124,7 @@
   <footer>
     <p id="status" role="status" aria-live="polite" aria-atomic="true" data-state="loading" data-i18n="loading">Loading settings…</p>
   </footer>
+  <script src="../src/preferences.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

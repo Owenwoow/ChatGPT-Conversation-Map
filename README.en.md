@@ -24,11 +24,11 @@
 | What you want to do | How Conversation Map helps |
 | --- | --- |
 | Find an earlier question and answer. | The **conversation minimap** displays one tick per turn. Hover or focus a tick to preview an excerpt, then click to jump. Scroll the minimap in long chats. |
-| Resume reading after asking about a passage. | Click the excerpt beside the thin line at the end of the follow-up answer to return to the selected passage and briefly highlight it. The link is available until you reload the page or switch chats. |
+| Resume reading after asking about a passage. | Select **↩ Back to passage** at the end of the follow-up answer to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
 | Return to an important turn later. | Add or remove **bookmarks** in the preview. Bookmarks for saved conversations stay on your device and survive page reloads. |
 | Read a specific section of a long answer. | The **hierarchical answer outline** recognizes H1–H6 headings, supports section jumps, highlights the current heading, and lets you expand or collapse branches individually or all at once. |
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
-| Keep the reading area comfortable. | The **adaptive layout** sizes the outline to available space. Optional **immersive mode** closes the ChatGPT sidebar after each successfully sent message. |
+| Keep the reading area comfortable. | The **adaptive layout** sizes the outline to available space. Optional **immersive mode** closes the ChatGPT sidebar after sending the second and subsequent messages. |
 | Save a card or grid to your notes. | **Block copying** adds a copy icon to supported static cards and grids, preserving layout, colors, and editable text where possible for pasting into Obsidian. |
 
 Supports light and dark appearance, keyboard focus and controls, Escape to collapse, and the system's reduced-motion preference. Outline updates preserve its scroll position and focus. New turns preserve minimap focus, while open previews update with the answer.
@@ -50,15 +50,23 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 
 | Setting | Default | What it does |
 | --- | --- | --- |
+| Return to quoted text | On | Add a return link below a quoted follow-up. Turning this off stops tracking new quotes. Turning it back on restores existing links in the current chat. |
+| Link style | Return link | Choose a short action label or a single-line excerpt. Long excerpts end with an ellipsis. |
+| Highlight the passage | On | Briefly highlight an exact match. If the text changes, a message identifies the fallback destination. |
 | Conversation map | On | Navigate earlier questions and answers on the left side of the page. |
+| Preview on hover | On | Show the question and answer when hovering over a tick. Keyboard focus still opens the preview when hover is off. |
+| Turn bookmarks | On | Show the bookmark button and marked ticks. Saved bookmarks are kept when this is off. |
 | Response outline | On | Browse headings in the current answer on the right side. |
 | Outline width | Auto | Choose Auto, Narrow (240 px), Medium (320 px), or Wide (400 px). The outline narrows when space is limited. |
 | Auto-expand while generating | On | Automatically open the outline as headings appear in a new answer. |
 | Auto-collapse | Off | Close an automatically opened outline when the pointer or focus leaves it. Manually opened outlines stay open. |
-| Immersive mode | Off | Close the ChatGPT sidebar after each successfully sent message. You can reopen it manually; opening, switching, or reading a chat does not trigger this behavior. |
+| Collapse analysis details | On | Fold analysis details automatically. Select the status to view the output. |
+| Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
+| Straight sidebar edge | On | Square off the edge where the sidebar meets the chat. Turn this off to use the page’s own corners. |
+| Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
 
-The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. Navigation labels on the ChatGPT page currently remain in Chinese.
+The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. The return link uses the chat page’s language (Chinese or English). Other on-page navigation labels are in Chinese.
 
 ## Usage tips
 

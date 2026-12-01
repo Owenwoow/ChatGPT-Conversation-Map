@@ -1,14 +1,11 @@
 const {expect} = require('@playwright/test');
 const path = require('node:path');
 
-module.exports = async function quoteReturnScenario(browser) {
+module.exports = async function quoteReturnScenario(browser, popup) {
   const page = await browser.newPage({viewport: {width: 1200, height: 900}, reducedMotion: 'reduce'});
   try {
-    await page.route('https://chatgpt.com/**', route => route.fulfill({
-      path: path.join(__dirname, 'fixture.html'), contentType: 'text/html'
-    }));
-    await page.goto('https://chatgpt.com/c/quote-return-test');
-    await page.evaluate(() => {
+    const fixture = await require('node:fs/promises').readFile(path.join(__dirname, 'fixture.html'), 'utf8');
+    function setupQuoteFixture() {
       document.documentElement.style.overflowAnchor = 'none';
       const thread = document.querySelector('#thread');
       thread.replaceChildren();
@@ -42,10 +39,16 @@ module.exports = async function quoteReturnScenario(browser) {
         preview.textContent = '';
         editor.textContent = '';
       });
-    });
-    await page.addStyleTag({path: path.join(__dirname, '../src/shell.css')});
-    for (const script of ['adapter', 'model', 'quote-return', 'content']) {
-      await page.addScriptTag({path: path.join(__dirname, `../src/${script}.js`)});
+    }
+    // Install the scenario before document_idle, including when testing the real extension.
+    const body = fixture.replace('</body>', () => `<script>(${setupQuoteFixture})();</script></body>`);
+    await page.route('https://chatgpt.com/**', route => route.fulfill({body, contentType: 'text/html'}));
+    await page.goto('https://chatgpt.com/c/quote-return-test');
+    if (!popup) {
+      await page.addStyleTag({path: path.join(__dirname, '../src/shell.css')});
+      for (const script of ['preferences', 'adapter', 'model', 'quote-return', 'content']) {
+        await page.addScriptTag({path: path.join(__dirname, `../src/${script}.js`)});
+      }
     }
     const root = page.locator('#dual-navigator-host');
     await expect(root.locator('.tick')).toHaveCount(1);
@@ -87,6 +90,7 @@ module.exports = async function quoteReturnScenario(browser) {
     await ask();
     await send(3, 'submit');
     await expect(button(3)).toHaveCount(1);
+    await expect(button(3)).toHaveAttribute('data-caption', '回到原文');
 
     await select(2, '独立引用');
     await ask();
@@ -108,7 +112,33 @@ module.exports = async function quoteReturnScenario(browser) {
     const top = await page.evaluate(() => Math.round(
       [...CSS.highlights.get('dual-nav-quote')][0].getBoundingClientRect().top
     ));
-    expect(Math.abs(top - 300)).toBeLessThan(5);
+    const viewportHeight = await page.evaluate(() => document.scrollingElement.clientHeight);
+    expect(Math.abs(top - viewportHeight / 3)).toBeLessThan(5);
+    if (popup) {
+      await popup.locator('#quoteReturnStyle').selectOption('excerpt');
+      await expect(button(3)).toHaveAttribute('data-caption', '共同句子');
+      await expect(button(4)).toHaveAttribute('data-caption', '独立引用');
+      await popup.reload();
+      await expect(popup.locator('#quoteReturnStyle')).toHaveValue('excerpt');
+      await popup.locator('#quoteHighlight').uncheck();
+      await button(3).press('Enter');
+      await expect(page.locator('[data-message-id="a0"] p').nth(1)).toBeFocused();
+      expect(await page.evaluate(() => CSS.highlights.has('dual-nav-quote'))).toBe(false);
+      await popup.locator('#quoteReturnEnabled').uncheck();
+      await expect(button(3)).toHaveCount(0);
+      await expect(popup.locator('#quoteHighlight')).toBeHidden();
+      await select(0, '共同句子');
+      await ask();
+      await send(5, 'enter');
+      await popup.locator('#quoteReturnEnabled').check();
+      await expect(button(3)).toHaveAttribute('data-caption', '共同句子');
+      await expect(button(5)).toHaveCount(0);
+      await expect(popup.locator('#quoteHighlight')).not.toBeChecked();
+      await popup.locator('#quoteHighlight').check();
+      await popup.locator('#quoteReturnStyle').selectOption('link');
+      await expect(button(3)).toHaveAttribute('data-caption', '回到原文');
+      expect(await button(3).evaluate(el => el.parentElement.textContent)).not.toContain('回到原文');
+    }
 
     await page.locator('[data-message-id="a4"]').scrollIntoViewIfNeeded();
     await button(4).click();
@@ -123,7 +153,17 @@ module.exports = async function quoteReturnScenario(browser) {
     });
     await button(3).click();
     await expect(root.locator('.status')).toContainText('未能确认原句，已回到原回答。');
-    console.log('PASS 划选、发送方式、引用返回、重渲染与原句变化回退');
+    const sameParagraph = page.locator('[data-message-id="a0"] .markdown p').last();
+    await sameParagraph.evaluate(el => { el.textContent = '甲：同一句。乙：同一句。'; });
+    await select(2, '同一句');
+    await ask();
+    const next = popup ? 6 : 5;
+    await send(next, 'enter');
+    await sameParagraph.evaluate(el => { el.textContent = '甲：原句已修改。乙：同一句。'; });
+    await button(next).click();
+    await expect(root.locator('.status')).toContainText('已回到原段落');
+    expect(await page.evaluate(() => CSS.highlights.has('dual-nav-quote'))).toBe(false);
+    console.log('PASS 引用返回、入口设置、键盘定位与重复原句变化回退');
   } finally {
     await page.close();
   }

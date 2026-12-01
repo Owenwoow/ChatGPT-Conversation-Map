@@ -1,44 +1,46 @@
+/* The generated caption keeps extension text out of ChatGPT's message body. */
 .dual-nav-quote-return {
   appearance: none;
-  display: block;
-  align-self: flex-start;
-  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: .4rem;
   inline-size: fit-content;
-  max-inline-size: min(100%, 56ch);
+  max-inline-size: min(100%, 48ch);
   min-inline-size: 0;
-  margin-block: .875rem .25rem;
-  padding: 0 .625rem;
-  overflow: hidden;
+  min-block-size: 28px;
+  margin-block: .625rem .125rem;
+  padding: 2px 4px;
   border: 0;
-  border-inline-start: 2px solid var(--border-medium, color-mix(in srgb, currentColor 45%, transparent));
-  border-radius: 0;
-  color: var(--text-secondary, color-mix(in srgb, currentColor 72%, transparent));
+  border-radius: 4px;
   background: transparent;
+  color: var(--text-secondary, color-mix(in srgb, currentColor 72%, transparent));
   font: inherit;
-  font-size: .875rem;
-  line-height: 1.6;
+  font-size: .8125rem;
+  line-height: 1.5;
   text-align: start;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   cursor: pointer;
 }
-.dual-nav-quote-return::before { content: attr(data-excerpt); }
-.dual-nav-quote-return:is(:hover, :focus-visible) {
-  color: var(--text-primary, inherit);
-  border-inline-start-color: currentColor;
+.dual-nav-quote-return::before { content: '↩'; flex: none; font-size: 1rem; }
+.dual-nav-quote-return::after {
+  content: attr(data-caption);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.dual-nav-quote-return:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 3px;
+.dual-nav-quote-return:is(:hover, :focus-visible) { color: var(--text-primary, inherit); }
+.dual-nav-quote-return:is(:hover, :focus-visible)::after {
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
+.dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 ::highlight(dual-nav-quote) { background-color: #ffda76; color: #292114; }
 
 /* ChatGPT uses the same radius for the divider, the main pane and its clip. */
-[data-app-shell-frame] {
+:root:has(> #dual-navigator-host[data-square-corners="true"]) [data-app-shell-frame] {
   --app-shell-window-radius: 0px !important;
 }
 
-[data-app-shell-workspace] {
+:root:has(> #dual-navigator-host[data-square-corners="true"]) [data-app-shell-workspace] {
   --app-shell-rail-corner-radius: 0px !important;
 }
 

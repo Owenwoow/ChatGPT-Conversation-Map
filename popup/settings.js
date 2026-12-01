@@ -1,14 +1,31 @@
 (() => {
-  const defaults = {leftEnabled:true,rightEnabled:true,autoExpand:true,autoCollapse:false,outlineWidth:'auto',immersiveMode:false,collapseAnalysis:true,blockCopyEnabled:true};
+  const {defaults, readSetting} = globalThis.DualNav.preferences;
   const messages = {
     en: {
+      quoteReturnEnabledLabel: "Return to quoted text",
+      quoteReturnStyleLabel: "Link style",
+      quoteHighlightLabel: "Highlight the passage",
+      hoverPreviewLabel: "Preview on hover",
+      bookmarksEnabledLabel: "Turn bookmarks",
+      newChatTabLabel: "Ctrl + click for a new tab",
+      squareCornersLabel: "Straight sidebar edge",
+      quoteReturnEnabledHint: "Add a return link at the end of a follow-up answer.",
+      quoteReturnStyleHint: "Long excerpts fit on one line.",
+      quoteHighlightHint: "Briefly highlight the selected words when you return.",
+      hoverPreviewHint: "Hover over a tick to read the question and answer.",
+      bookmarksEnabledHint: "Show saved marks and the bookmark button.",
+      newChatTabHint: "Use Ctrl + click on New chat to keep the current chat open.",
+      squareCornersHint: "Square off the corners where the sidebar meets the chat.",
+      quoteTitle: "Quoted follow-ups",
+      mapTitle: "Conversation map",
+      outlineTitle: "Response outline",
+      styleLink: "Return link",
+      styleExcerpt: "Quoted excerpt",
       pageTitle: 'ChatGPT Conversation Map · Settings',
       appName: 'Conversation Map',
-      tagline: 'Find your way through long conversations.',
-      navigationTitle: 'Navigation',
-      leftLabel: 'Conversation map',
+      leftLabel: 'Show conversation map',
       leftHint: 'Jump between turns on the left.',
-      rightLabel: 'Response outline',
+      rightLabel: 'Show response outline',
       rightHint: 'Browse response headings on the right.',
       widthLabel: 'Outline width',
       widthHint: 'Adapts to the available space.',
@@ -16,7 +33,6 @@
       widthNarrow: 'Narrow · 240 px',
       widthMedium: 'Medium · 320 px',
       widthWide: 'Wide · 400 px',
-      behaviorTitle: 'Outline behavior',
       expandLabel: 'Auto-expand while generating',
       expandHint: 'Show the outline as new headings appear.',
       collapseLabel: 'Auto-collapse',
@@ -26,7 +42,7 @@
       analysisHint: 'Click the analysis status to view the code and output.',
       immersiveLabel: 'Immersive mode',
       immersiveHint: 'Hide the ChatGPT sidebar after the second message in a conversation.',
-      toolsTitle: 'Content tools',
+      toolsTitle: 'Chat tools',
       blockCopyLabel: 'Copy content blocks',
       blockCopyHint: 'Show a copy button on static diagrams and cards.',
       latestRelease: 'View latest release',
@@ -37,13 +53,30 @@
       loadError: 'Could not load settings. Please reopen the extension.'
     },
     zh: {
+      quoteReturnEnabledLabel: "返回原文",
+      quoteReturnStyleLabel: "入口样式",
+      quoteHighlightLabel: "跳转后高亮原句",
+      hoverPreviewLabel: "悬停预览",
+      bookmarksEnabledLabel: "轮次书签",
+      newChatTabLabel: "Ctrl + 点击新建标签页",
+      squareCornersLabel: "侧栏交界使用直角",
+      quoteReturnEnabledHint: "在引用追问的回答末尾显示返回入口。",
+      quoteReturnStyleHint: "较长的原文摘录会缩为一行。",
+      quoteHighlightHint: "回到原文时，短暂标出当时选中的文字。",
+      hoverPreviewHint: "鼠标移到刻度上时显示本轮问答摘录。",
+      bookmarksEnabledHint: "显示已标记的刻度和书签按钮。",
+      newChatTabHint: "按住 Ctrl 点击「新聊天」时，保留当前对话。",
+      squareCornersHint: "将侧栏与正文交界处的圆角拉直。",
+      quoteTitle: "划词追问",
+      mapTitle: "对话小地图",
+      outlineTitle: "回答目录",
+      styleLink: "返回文字链接",
+      styleExcerpt: "原文摘录",
       pageTitle: 'ChatGPT 对话地图 · 设置',
       appName: '对话地图',
-      tagline: '长对话，也能轻松找到方向。',
-      navigationTitle: '导航显示',
-      leftLabel: '对话小地图',
+      leftLabel: '显示对话小地图',
       leftHint: '在页面左侧定位历史提问',
-      rightLabel: '回答目录',
+      rightLabel: '显示回答目录',
       rightHint: '在页面右侧浏览章节结构',
       widthLabel: '目录宽度',
       widthHint: '空间不足时自动收窄',
@@ -51,7 +84,6 @@
       widthNarrow: '窄 · 240 像素',
       widthMedium: '中 · 320 像素',
       widthWide: '宽 · 400 像素',
-      behaviorTitle: '目录行为',
       expandLabel: '生成时自动展开',
       expandHint: '跟随新回答的标题更新',
       collapseLabel: '自动收起',
@@ -61,7 +93,7 @@
       analysisHint: '点击分析状态可查看代码和输出',
       immersiveLabel: '沉浸模式',
       immersiveHint: '从会话中的第二条消息起，发送后自动收起 ChatGPT 侧边栏',
-      toolsTitle: '内容工具',
+      toolsTitle: '聊天工具',
       blockCopyLabel: '图块复制',
       blockCopyHint: '悬停静态图表或卡片时显示复制按钮',
       latestRelease: '查看最新版',
@@ -131,10 +163,7 @@
       const settings = await chrome.storage.local.get(defaults);
       for (const input of controls) {
         const key = input.id;
-        const valid = input.type === 'checkbox'
-          ? typeof settings[key] === 'boolean'
-          : ['auto','narrow','medium','wide'].includes(settings[key]);
-        persisted[key] = valid ? settings[key] : defaults[key];
+        persisted[key] = readSetting(key, settings[key]);
         if (input.type === 'checkbox') input.checked = persisted[key];
         else input.value = persisted[key];
         input.addEventListener('change', () => save(input));

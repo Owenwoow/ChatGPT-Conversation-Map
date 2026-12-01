@@ -32,11 +32,22 @@
     };
     // Remember how closely the other occurrences already matched. Removing
     // the selected sentence must not turn an old runner-up into a destination.
-    anchor.otherScore = -1;
-    for (let at = content.indexOf(text); at !== -1; at = content.indexOf(text, at + 1)) {
-      if (at !== offset) anchor.otherScore = Math.max(anchor.otherScore, contextScore(content, at, anchor));
+    anchor.otherScore = bestAlternativeScore(content, offset, anchor);
+    anchor.paragraphOtherScore = -1;
+    if (anchor.withinParagraph && anchor.otherScore >= 0) {
+      before.selectNodeContents(paragraph);
+      before.setEnd(range.startContainer, range.startOffset);
+      anchor.paragraphOtherScore = bestAlternativeScore(paragraph.textContent, before.toString().length, anchor);
     }
     return anchor;
+  }
+
+  function bestAlternativeScore(content, offset, anchor) {
+    let best = -1;
+    for (let at = content.indexOf(anchor.text); at !== -1; at = content.indexOf(anchor.text, at + 1)) {
+      if (at !== offset) best = Math.max(best, contextScore(content, at, anchor));
+    }
+    return best;
   }
 
   function contextScore(content, at, anchor) {
@@ -62,7 +73,7 @@
     // another paragraph cannot be the one the reader selected.
     const sameParagraph = anchor.withinParagraph && body.contains(anchor.paragraph);
     if (sameParagraph) body = anchor.paragraph;
-    const offset = findOffset(body.textContent, anchor, sameParagraph ? -1 : anchor.otherScore);
+    const offset = findOffset(body.textContent, anchor, sameParagraph ? anchor.paragraphOtherScore : anchor.otherScore);
     if (offset < 0) return null;
     const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
     const range = document.createRange();
@@ -102,15 +113,18 @@
   }
 
   function createQuoteReturns({getSnapshot, onJump, signal}) {
+    let enabled = false, showHighlight = true, linkStyle = 'link';
     let recent = null, attached = null, pending = null, highlightTimer = 0;
     const links = new Map(), buttons = new Map();
     function rememberSelection() {
+      if (!enabled) return;
       const selection = readSelection(getSnapshot());
       if (selection) recent = selection;
     }
     document.addEventListener('pointerup', rememberSelection, {signal});
     document.addEventListener('keyup', event => { if (event.shiftKey) rememberSelection(); }, {signal});
     function captureAsk(event) {
+      if (!enabled) return;
       const button = event.target.closest?.('button,[role="button"],[role="menuitem"]');
       if (button && [button.textContent, button.title, button.getAttribute('aria-label')].some(
         label => /^(?:Ask ChatGPT|(?:询问|问问?|问一下|向)\s*ChatGPT(?:\s*提问)?|引用并提问)$/i.test(label?.trim()))) {
@@ -121,7 +135,7 @@
     document.addEventListener('click', captureAsk, {capture:true, signal});
 
     function noteSend(target, turns) {
-      if (!recent && !attached) return;
+      if (!enabled || (!recent && !attached)) return;
       const input = document.querySelector('#prompt-textarea');
       const composer = target?.closest('form') || input?.closest('form') ||
         (input || target)?.closest('[data-type="unified-composer"],#composer-background');
@@ -138,6 +152,7 @@
     }
 
     function update(snapshot, turns) {
+      if (!enabled) return;
       if (pending && performance.now() - pending.at > 15000) pending = null;
       if (pending) {
         const last = turns.at(-1);
@@ -161,13 +176,18 @@
           button = document.createElement('button');
           button.type = 'button';
           button.className = 'dual-nav-quote-return';
-          button.dataset.excerpt = anchor.preview;
-          button.title = '回到原文';
-          button.setAttribute('aria-label', '回到原文：' + anchor.preview);
-          button.addEventListener('click', () => onJump(anchor), {signal});
+          const excerpt = anchor.preview.replace(/^(.{96}).+$/u, '$1…');
+          const label = /^zh\b/i.test(document.documentElement.lang || navigator.language) ? '回到原文' : 'Back to passage';
+          button.setAttribute('aria-label', label);
+          button.setAttribute('aria-description', excerpt);
+          button.addEventListener('click', event => onJump(anchor, event.detail === 0), {signal});
           buttons.set(turn.id, button);
         }
-        // The label is rendered by CSS so it never enters a message's textContent.
+        if (button.dataset.style !== linkStyle) {
+          button.dataset.style = linkStyle;
+          button.dataset.caption = button.getAttribute(linkStyle === 'excerpt' ? 'aria-description' : 'aria-label');
+        }
+        // CSS keeps the control's caption out of the answer text and quote offsets.
         if (button.parentNode !== answer || button !== answer.lastElementChild) answer.append(button);
       }
       for (const [id, button] of buttons) {
@@ -175,22 +195,34 @@
       }
     }
 
-    function highlight(range) {
-      clearTimeout(highlightTimer);
-      if (!root.CSS?.highlights) return;
-      CSS.highlights.set(highlightName, new Highlight(range));
-      highlightTimer = setTimeout(() => CSS.highlights.delete(highlightName), 2200);
-    }
-    function reset() {
-      pending = recent = attached = null;
-      links.clear();
-      for (const button of buttons.values()) button.remove();
-      buttons.clear();
+    function clearHighlight() {
       clearTimeout(highlightTimer);
       root.CSS?.highlights?.delete(highlightName);
     }
+    function highlight(range) {
+      if (!showHighlight || !enabled || !root.CSS?.highlights) return;
+      CSS.highlights.set(highlightName, new Highlight(range));
+      highlightTimer = setTimeout(() => CSS.highlights.delete(highlightName), 2200);
+    }
+    function hideLinks() {
+      pending = recent = attached = null;
+      for (const button of buttons.values()) button.remove();
+      buttons.clear();
+      clearHighlight();
+    }
+    function configure(settings) {
+      if (enabled && !settings.quoteReturnEnabled) hideLinks();
+      if (showHighlight && !settings.quoteHighlight) clearHighlight();
+      enabled = settings.quoteReturnEnabled;
+      showHighlight = settings.quoteHighlight;
+      linkStyle = settings.quoteReturnStyle;
+    }
+    function reset() {
+      hideLinks();
+      links.clear();
+    }
     signal.addEventListener('abort', reset, {once:true});
-    return {noteSend, update, reset, highlight};
+    return {configure, noteSend, update, reset, highlight, clearHighlight};
   }
   root.DualNav.createQuoteReturns = createQuoteReturns;
   root.DualNav.resolveQuoteRange = resolveRange;
