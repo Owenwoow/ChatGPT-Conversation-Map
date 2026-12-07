@@ -27,6 +27,11 @@ const path=require('node:path');
   expect(installed[0].state).toBe('ENABLED');
   const {id}=installed[0];
   let popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup/index.html`);
+  const outboundPage=await context.newPage();
+  try {
+   await outboundPage.goto('https://chatgpt.com/c/outbound-links-test');
+   await require('./outbound-links-scenario.cjs')(context,outboundPage,popup);
+  } finally {await outboundPage.close();}
   await require('./quote-return-scenario.cjs')(context,popup);
   const analysisSwitch=popup.locator('#collapseAnalysis');
   await expect(analysisSwitch).toBeChecked();
