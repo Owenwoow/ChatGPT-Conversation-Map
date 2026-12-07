@@ -2,10 +2,10 @@ const {expect} = require('@playwright/test');
 const {createServer} = require('node:http');
 
 module.exports = async function testOutboundLinks(context, page, settings) {
-  const targetRequests = [];
+  const requests = [];
   const server = createServer((request, response) => {
     if (request.url.startsWith('/dual-nav-links/')) {
-      targetRequests.push({path: request.url, referer: request.headers.referer});
+      requests.push({host: request.headers.host, path: request.url, referer: request.headers.referer});
     }
     response.end('Outbound test');
   });
@@ -13,31 +13,33 @@ module.exports = async function testOutboundLinks(context, page, settings) {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const destination = `${origin}/dual-nav-links`;
+  const {port} = server.address();
+  const destination = `http://127.0.0.1:${port}/dual-nav-links`;
+  const alternate = `http://localhost:${port}/dual-nav-links`;
+  const marker = 'utm_source=chatgpt.com';
+  const query = 'id=82931&q=camp%20site~';
+  const toggle = settings.locator('#cleanOutboundLinks');
 
   async function checkNavigation(action, href, referrer) {
-    const index = targetRequests.length;
-    const openedPage = context.waitForEvent('page');
+    const index = requests.length;
+    const opened = context.waitForEvent('page');
     await action();
-    const target = await openedPage;
+    const target = await opened;
     try {
       await expect(target).toHaveURL(href);
       await expect(target.locator('body')).toHaveText('Outbound test');
-      expect(targetRequests).toHaveLength(index + 1);
-      expect(targetRequests[index]).toEqual({path: href.slice(origin.length).split('#')[0], referer: referrer});
+      expect(requests).toHaveLength(index + 1);
+      const url = new URL(href);
+      expect(requests[index]).toEqual({host: url.host, path: url.pathname + url.search, referer: referrer});
     } finally {
       await target.close();
     }
   }
 
-  const toggle = settings.locator('#cleanOutboundLinks');
-  const stamp = 'utm_source=chatgpt.com';
-  const encodedQuery = 'id=82931&q=camp%20site~';
   try {
     await expect(toggle).toBeChecked();
     await expect(page.locator('html')).toHaveAttribute('data-dual-nav-clean-links', '');
-    await page.evaluate(({destination, stamp, encodedQuery}) => {
+    await page.evaluate(({destination, alternate, marker, query}) => {
       const referrer = document.createElement('meta');
       referrer.id = 'outbound-test-referrer';
       referrer.name = 'referrer';
@@ -48,63 +50,77 @@ module.exports = async function testOutboundLinks(context, page, settings) {
       fixture.innerHTML = `
         <div data-chatgpt-search-unit-key="outbound:0:assistant">
           <a id="native-outbound" target="_blank" rel="noopener"
-             href="${destination}/native?${stamp}&${encodedQuery}&utm_source=partner#details"><span>原生链接 ↗</span></a>
+             href="${destination}/native?${marker}&${query}&utm_source=partner#details"><span>原生链接 ↗</span></a>
           <a id="rich-outbound" data-d-component="link" target="_blank" rel="noopener noreferrer"
-             href="${destination}/rich?${encodedQuery}#details">回答外链 ↗</a>
-          <a id="synthetic-outbound" data-d-component="link" target="_blank"
-             href="${destination}/synthetic">程序打开 ↗</a>
+             href="${alternate}/rich?${query}#details">回答外链 ↗</a>
+          <a id="github-outbound" target="_blank" href="https://github.com/?${marker}">GitHub ↗</a>
+          <a id="interactive-outbound" role="button" href="${destination}/button?${marker}">交互入口</a>
+          <a id="internal-link" href="/c/next?${marker}">站内链接</a>
         </div>
         <div data-message-author-role="user">
-          <a id="user-outbound" href="${destination}/user?${stamp}">用户链接</a>
+          <a id="user-outbound" href="${destination}/user?${marker}">用户链接</a>
         </div>`;
       document.querySelector('main').prepend(fixture);
       fixture.querySelector('#rich-outbound').addEventListener('click', event => {
         event.preventDefault();
-        if (!confirm('继续访问？')) return;
-        window.open(new URL(`${destination}/rich?${encodedQuery}&${stamp}#details`), '_blank', 'noopener');
+        event.currentTarget.dataset.siteHandler = 'called';
+        window.open(`${alternate}/rich?${query}&${marker}#details`, '_blank', 'noopener');
       });
-      fixture.querySelector('#synthetic-outbound').addEventListener('click', event => {
+      fixture.querySelector('#interactive-outbound').addEventListener('click', event => {
         event.preventDefault();
-        const link = document.createElement('a');
-        link.href = `${destination}/synthetic?${stamp}`;
-        link.target = '_blank';
-        link.click();
+        event.currentTarget.dataset.siteHandler = 'called';
       });
-    }, {destination, stamp, encodedQuery});
+    }, {destination, alternate, marker, query});
 
     const native = page.locator('#native-outbound');
-    await native.locator('span').hover();
+    const nativeClean = `${destination}/native?${query}&utm_source=partner#details`;
+    await expect(native).toHaveAttribute('href', nativeClean);
     await expect(native).toHaveText('原生链接 ↗');
     await expect(native).toHaveAttribute('title', /utm_source=chatgpt\.com/);
-    const nativeClean = `${destination}/native?${encodedQuery}&utm_source=partner#details`;
-    await expect(native).toHaveAttribute('href', nativeClean);
+    await expect(page.locator('#github-outbound')).toHaveAttribute('href', 'https://github.com/');
     await checkNavigation(() => native.locator('span').click({button: 'middle'}), nativeClean, undefined);
     await checkNavigation(() => native.locator('span').click({modifiers: ['Control']}), nativeClean, undefined);
     await checkNavigation(() => native.press('Enter'), nativeClean, undefined);
 
     const rich = page.locator('#rich-outbound');
-    const beforeReject = targetRequests.length;
-    page.once('dialog', dialog => dialog.dismiss());
-    await rich.click();
-    expect(targetRequests).toHaveLength(beforeReject);
-    page.once('dialog', dialog => dialog.accept());
-    await checkNavigation(() => rich.click(), `${destination}/rich?${encodedQuery}#details`, undefined);
-    await checkNavigation(() => page.locator('#synthetic-outbound').click(), `${destination}/synthetic`, undefined);
+    await checkNavigation(() => rich.click(), `${alternate}/rich?${query}#details`, undefined);
+    await expect(rich).not.toHaveAttribute('data-site-handler', 'called');
 
-    const user = page.locator('#user-outbound');
-    await user.hover();
-    await expect(user).toHaveAttribute('href', `${destination}/user?${stamp}`);
-    await expect(user).not.toHaveAttribute('title', /./);
+    const dynamicHref = `${alternate}/streamed?keep=a%20b&${marker}`;
+    const streamed = page.locator('#streamed-outbound');
+    await page.evaluate(href => {
+      const answer = document.createElement('div');
+      answer.dataset.messageAuthorRole = 'assistant';
+      const link = document.createElement('a');
+      link.id = 'streamed-outbound';
+      link.target = '_blank';
+      link.href = href;
+      link.textContent = '新生成的外链';
+      answer.append(link);
+      document.querySelector('#outbound-link-fixture').append(answer);
+    }, dynamicHref);
+    await expect(streamed).toHaveAttribute('href', `${alternate}/streamed?keep=a%20b`);
+    await streamed.evaluate((link, href) => link.setAttribute('href', href), `${dynamicHref}&more=2`);
+    await expect(streamed).toHaveAttribute('href', `${alternate}/streamed?keep=a%20b&more=2`);
+    await checkNavigation(() => streamed.click(), `${alternate}/streamed?keep=a%20b&more=2`, undefined);
+
+    await expect(page.locator('#user-outbound')).toHaveAttribute('href', `${destination}/user?${marker}`);
+    await expect(page.locator('#internal-link')).toHaveAttribute('href', `/c/next?${marker}`);
+    const interactive = page.locator('#interactive-outbound');
+    await interactive.click();
+    await expect(interactive).toHaveAttribute('data-site-handler', 'called');
+    await expect(interactive).toHaveAttribute('href', `${destination}/button?${marker}`);
 
     await toggle.uncheck();
-    await expect(native).toHaveAttribute('href', `${destination}/native?${stamp}&${encodedQuery}&utm_source=partner#details`);
+    await expect(native).toHaveAttribute('href', `${destination}/native?${marker}&${query}&utm_source=partner#details`);
     await expect(native).toHaveAttribute('rel', 'noopener');
     await expect(native).not.toHaveAttribute('title', /./);
-    page.once('dialog', dialog => dialog.accept());
-    await checkNavigation(() => rich.click(), `${destination}/rich?${encodedQuery}&${stamp}#details`, 'https://chatgpt.com/');
+    await expect(streamed).toHaveAttribute('href', `${dynamicHref}&more=2`);
+    await checkNavigation(() => rich.click(), `${alternate}/rich?${query}&${marker}#details`, 'https://chatgpt.com/');
+    await expect(rich).toHaveAttribute('data-site-handler', 'called');
     await toggle.check();
-    await expect(page.locator('html')).toHaveAttribute('data-dual-nav-clean-links', '');
-    console.log('PASS 外链首次请求、来源标记和请求头、原生打开方式、页面确认及开关恢复');
+    await expect(page.locator('#github-outbound')).toHaveAttribute('href', 'https://github.com/');
+    console.log('PASS 跨域外链、渲染时改写、流式更新、原生打开、首个请求和开关恢复');
   } finally {
     await new Promise(resolve => {
       server.close(resolve);
