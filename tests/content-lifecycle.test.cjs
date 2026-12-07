@@ -37,10 +37,6 @@ function setup() {
     setAttribute(name, value) { this.attributes[name] = value; }
     getAttribute(name) { return this.attributes[name]; }
     removeAttribute(name) { delete this.attributes[name]; }
-    toggleAttribute(name, enabled) {
-      if (enabled) this.setAttribute(name, '');
-      else this.removeAttribute(name);
-    }
     append(child) { this.children.push(child); child.parentElement = this; child.isConnected = true; }
     insertBefore(child, before) {
       if (child.parentElement) child.remove();

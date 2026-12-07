@@ -29,7 +29,6 @@ const path=require('node:path');
   let popup=await context.newPage();await popup.goto(`chrome-extension://${id}/popup/index.html`);
   const outboundPage=await context.newPage();
   try {
-   await outboundPage.goto('https://chatgpt.com/c/outbound-links-test');
    await require('./outbound-links-scenario.cjs')(context,outboundPage,popup);
   } finally {await outboundPage.close();}
   await require('./quote-return-scenario.cjs')(context,popup);

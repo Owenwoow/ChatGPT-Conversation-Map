@@ -19,6 +19,12 @@ module.exports = async function testOutboundLinks(context, page, settings) {
   const marker = 'utm_source=chatgpt.com';
   const query = 'id=82931&q=camp%20site~';
   const toggle = settings.locator('#cleanOutboundLinks');
+  const sourcePage = 'https://chatgpt.com/c/outbound-links-test';
+  const fixture = route => route.fulfill({
+    contentType: 'text/html',
+    body: '<!doctype html><html lang="zh-CN"><main></main><div id="dual-navigator-host" data-preexisting-map hidden></div></html>'
+  });
+  await context.route(sourcePage, fixture);
 
   async function checkNavigation(action, href, referrer) {
     const index = requests.length;
@@ -37,8 +43,10 @@ module.exports = async function testOutboundLinks(context, page, settings) {
   }
 
   try {
+    await page.goto(sourcePage);
+    await expect(page.locator('#dual-navigator-host')).toHaveAttribute('data-preexisting-map', '');
     await expect(toggle).toBeChecked();
-    await expect(page.locator('html')).toHaveAttribute('data-dual-nav-clean-links', '');
+    await expect(page.locator('html')).toHaveAttribute('data-dual-nav-outbound-links', 'active');
     await page.evaluate(({destination, alternate, marker, query}) => {
       const referrer = document.createElement('meta');
       referrer.id = 'outbound-test-referrer';
@@ -58,7 +66,9 @@ module.exports = async function testOutboundLinks(context, page, settings) {
           <a id="internal-link" href="/c/next?${marker}">站内链接</a>
         </div>
         <div data-message-author-role="user">
-          <a id="user-outbound" href="${destination}/user?${marker}">用户链接</a>
+          <a id="user-outbound" href="${destination}/user?utm_source=partner">用户链接</a>
+          <a id="pasted-outbound" target="_blank" href="${destination}/pasted?${marker}">粘贴回对话的外链</a>
+          <a id="pasted-github-outbound" target="_blank" href="https://github.com/?${marker}">粘贴的 GitHub 外链</a>
         </div>`;
       document.querySelector('main').prepend(fixture);
       fixture.querySelector('#rich-outbound').addEventListener('click', event => {
@@ -104,7 +114,11 @@ module.exports = async function testOutboundLinks(context, page, settings) {
     await expect(streamed).toHaveAttribute('href', `${alternate}/streamed?keep=a%20b&more=2`);
     await checkNavigation(() => streamed.click(), `${alternate}/streamed?keep=a%20b&more=2`, undefined);
 
-    await expect(page.locator('#user-outbound')).toHaveAttribute('href', `${destination}/user?${marker}`);
+    await expect(page.locator('#user-outbound')).toHaveAttribute('href', `${destination}/user?utm_source=partner`);
+    await expect(page.locator('#pasted-github-outbound')).toHaveAttribute('href', 'https://github.com/');
+    const pasted = page.locator('#pasted-outbound');
+    await expect(pasted).toHaveAttribute('href', `${destination}/pasted`);
+    await checkNavigation(() => pasted.click(), `${destination}/pasted`, undefined);
     await expect(page.locator('#internal-link')).toHaveAttribute('href', `/c/next?${marker}`);
     const interactive = page.locator('#interactive-outbound');
     await interactive.click();
@@ -112,6 +126,8 @@ module.exports = async function testOutboundLinks(context, page, settings) {
     await expect(interactive).toHaveAttribute('href', `${destination}/button?${marker}`);
 
     await toggle.uncheck();
+    await expect(page.locator('html')).toHaveAttribute('data-dual-nav-outbound-links', 'disabled');
+    await expect(pasted).toHaveAttribute('href', `${destination}/pasted?${marker}`);
     await expect(native).toHaveAttribute('href', `${destination}/native?${marker}&${query}&utm_source=partner#details`);
     await expect(native).toHaveAttribute('rel', 'noopener');
     await expect(native).not.toHaveAttribute('title', /./);
@@ -120,7 +136,7 @@ module.exports = async function testOutboundLinks(context, page, settings) {
     await expect(rich).toHaveAttribute('data-site-handler', 'called');
     await toggle.check();
     await expect(page.locator('#github-outbound')).toHaveAttribute('href', 'https://github.com/');
-    console.log('PASS 跨域外链、渲染时改写、流式更新、原生打开、首个请求和开关恢复');
+    console.log('PASS 清理独立启动、粘贴的带标链接、渲染改写、原生打开、首个请求及设置恢复');
   } finally {
     await new Promise(resolve => {
       server.close(resolve);
@@ -128,5 +144,6 @@ module.exports = async function testOutboundLinks(context, page, settings) {
     });
     await page.locator('#outbound-link-fixture, #outbound-test-referrer')
       .evaluateAll(elements => elements.forEach(element => element.remove()));
+    await context.unroute(sourcePage, fixture);
   }
 };

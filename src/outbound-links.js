@@ -1,15 +1,27 @@
 (() => {
   'use strict';
-  const setting = 'data-dual-nav-clean-links';
+  const {defaults, readSetting} = globalThis.DualNav.preferences;
+  const settingsKey = 'cleanOutboundLinks';
+  const statusAttribute = 'data-dual-nav-outbound-links';
   const edited = 'data-dual-nav-cleaned-link';
   const messageSelector = '[data-message-author-role], [data-chatgpt-search-unit-key]';
   const assistantSelector = '[data-message-author-role="assistant"], [data-chatgpt-search-unit-key$=":assistant"]';
   const sourceKey = 'utm_source';
   const sourceValue = 'chatgpt.com';
   const changes = new WeakMap();
+  const lifecycle = new AbortController();
+  const storage = chrome.storage;
+  let status = 'loading', settingsRevision = 0;
 
-  function enabled() {
-    return document.documentElement?.hasAttribute(setting);
+  function contextAlive() {
+    if (lifecycle.signal.aborted) return false;
+    try { if (chrome.runtime?.id) return true; } catch {}
+    lifecycle.abort();
+    observer.disconnect();
+    try { storage.onChanged.removeListener(onSettingsChanged); } catch {}
+    restoreLinks();
+    document.documentElement?.removeAttribute(statusAttribute);
+    return false;
   }
 
   function externalURL(link) {
@@ -37,31 +49,41 @@
   function setAttribute(link, name, value) {
     const original = link.getAttribute(name);
     if (original === value) return;
-    if (!changes.has(link)) changes.set(link, new Map());
-    changes.get(link).set(name, {original, value});
+    let attributes = changes.get(link);
+    if (!attributes) changes.set(link, attributes = new Map());
+    attributes.set(name, {original, value});
     writeAttribute(link, name, value);
     link.setAttribute(edited, '');
   }
 
   function restoreLink(link) {
-    for (const [name, {original, value}] of changes.get(link) || []) {
+    const attributes = changes.get(link);
+    if (!attributes) return;
+    for (const [name, {original, value}] of attributes) {
       if (link.getAttribute(name) === value) writeAttribute(link, name, original);
     }
     changes.delete(link);
     link.removeAttribute(edited);
   }
 
+  function restoreLinks() {
+    document.querySelectorAll(`a[${edited}]`).forEach(restoreLink);
+  }
+
   function prepareLink(link) {
     if (!(link instanceof HTMLAnchorElement)) return false;
+    const message = link.closest(messageSelector);
     const role = link.getAttribute('role');
-    const assistant = link.closest(messageSelector)?.matches(assistantSelector);
-    const url = assistant && (!role || role === 'link') && link.hasAttribute('href') ? externalURL(link) : null;
-    if (!url) {
-      if (changes.has(link)) restoreLink(link);
+    const href = link.getAttribute('href');
+    const url = message && (!role || role === 'link') && href ? externalURL(link) : null;
+    const clean = url && removeSource(url);
+    const cleanedHref = changes.get(link)?.get('href')?.value;
+    // Treat a previously tagged URL pasted into the chat the same as the original.
+    if (!url || (!message.matches(assistantSelector) && !clean && href !== cleanedHref)) {
+      restoreLink(link);
       return false;
     }
 
-    const clean = removeSource(url);
     if (clean) setAttribute(link, 'href', clean);
     if (!link.rel.toLowerCase().split(/\s+/).includes('noreferrer')) {
       setAttribute(link, 'rel', `${link.rel} noreferrer`.trim());
@@ -81,37 +103,64 @@
     for (const link of node.querySelectorAll(`a[href], a[${edited}]`)) prepareLink(link);
   }
 
-  function syncSetting() {
-    if (enabled()) prepareTree(document.documentElement);
-    else document.querySelectorAll(`a[${edited}]`).forEach(restoreLink);
-  }
-
   const observer = new MutationObserver(records => {
-    if (records.some(record => record.attributeName === setting)) {
-      syncSetting();
-      return;
-    }
-    if (!enabled()) return;
+    if (!contextAlive()) return;
     for (const record of records) {
       if (record.type === 'attributes') prepareTree(record.target);
       else for (const node of record.addedNodes) prepareTree(node);
     }
   });
-  observer.observe(document, {
-    childList: true, subtree: true, attributes: true,
-    attributeFilter: [setting, 'href', 'role', 'data-message-author-role', 'data-chatgpt-search-unit-key']
-  });
-  syncSetting();
+
+  function publishStatus() {
+    document.documentElement?.setAttribute(statusAttribute, status);
+  }
+
+  function applySetting(value) {
+    status = readSetting(settingsKey, value) ? 'active' : 'disabled';
+    publishStatus();
+    if (status === 'active') {
+      observer.observe(document, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ['href', 'role', 'data-message-author-role', 'data-chatgpt-search-unit-key']
+      });
+      prepareTree(document.documentElement);
+    } else {
+      observer.disconnect();
+      restoreLinks();
+    }
+  }
+
+  function onSettingsChanged(updated, area) {
+    if (area !== 'local' || !updated[settingsKey] || !contextAlive()) return;
+    settingsRevision++;
+    applySetting(updated[settingsKey].newValue);
+  }
 
   function openCleanLink(event) {
-    if (!enabled() || (event.type === 'auxclick' && event.button !== 1)) return;
+    if (status !== 'active' || !contextAlive() || (event.type === 'auxclick' && event.button !== 1)) return;
     const link = event.target?.closest?.('a[href]');
     if (!prepareLink(link)) return;
-    // Keep the browser's native anchor action. Page click handlers may open a
+    // Keep the browser's native anchor action. Page handlers can open a
     // different, tracked URL even after the rendered href has been cleaned.
     event.stopImmediatePropagation();
   }
 
-  window.addEventListener('click', openCleanLink, true);
-  window.addEventListener('auxclick', openCleanLink, true);
+  publishStatus();
+  if (!document.documentElement) {
+    document.addEventListener('DOMContentLoaded', publishStatus, {once: true, signal: lifecycle.signal});
+  }
+  const options = {capture: true, signal: lifecycle.signal};
+  window.addEventListener('click', openCleanLink, options);
+  window.addEventListener('auxclick', openCleanLink, options);
+
+  // Start independently of the map UI, including pages with an existing map host.
+  storage.onChanged.addListener(onSettingsChanged);
+  const revision = settingsRevision;
+  storage.local.get({[settingsKey]: defaults[settingsKey]}).then(settings => {
+    if (contextAlive() && revision === settingsRevision) applySetting(settings[settingsKey]);
+  }).catch(() => {
+    if (!contextAlive() || revision !== settingsRevision) return;
+    status = 'unavailable';
+    publishStatus();
+  });
 })();

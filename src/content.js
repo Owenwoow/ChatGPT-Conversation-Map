@@ -56,7 +56,6 @@
   function dispose() {
     if(disposed)return;
     disposed=true;lifecycle.abort();domObserver?.disconnect();themeObserver?.disconnect();layoutObserver.disconnect();
-    document.documentElement.removeAttribute('data-dual-nav-clean-links');
     clearInterval(routeInterval);clearTimeout(timer);clearTimeout(closeTimer);clearTimeout(previewHideTimer);clearTimeout(immersiveTimer);clearTimeout(notify.timer);
     cancelAnimationFrame(frame);cancelAnimationFrame(layoutFrame);cancelNavigation();
     panelAnimation?.cancel();for(const animation of branchAnimations.values())animation.cancel();branchAnimations.clear();
@@ -909,7 +908,6 @@
   let settingsReady=!hasStorage();
   function applySettings(values) {
     for(const key of Object.keys(values))settings[key]=readSetting(key,values[key]);
-    if('cleanOutboundLinks' in values)document.documentElement.toggleAttribute('data-dual-nav-clean-links',settings.cleanOutboundLinks);
     if('squareCorners' in values)host.dataset.squareCorners=String(settings.squareCorners);
     if('collapseAnalysis' in values)syncAnalysisSetting(settings.collapseAnalysis);
     if(!settings.immersiveMode)cancelImmersive();
