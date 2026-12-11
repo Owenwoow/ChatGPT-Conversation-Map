@@ -117,6 +117,16 @@
           <span class="setting-copy"><span id="blockCopyLabel" class="setting-title" data-i18n="blockCopyLabel">Copy content blocks</span><small id="blockCopyHint" data-i18n="blockCopyHint">Show a copy button on static diagrams and cards.</small></span>
           <input type="checkbox" id="blockCopyEnabled" role="switch" aria-labelledby="blockCopyLabel" aria-describedby="blockCopyHint" disabled>
         </label>
+        <div class="subsettings" id="blockCopyEnabledOptions">
+          <label class="setting" for="blockCopyFormat">
+            <span class="setting-copy"><span id="blockCopyFormatLabel" class="setting-title" data-i18n="blockCopyFormatLabel">Export format</span><small id="blockCopyFormatHint" data-i18n="blockCopyFormatHint">Copy HTML or PNG, or download SVG.</small></span>
+            <select id="blockCopyFormat" aria-labelledby="blockCopyFormatLabel" aria-describedby="blockCopyFormatHint" disabled>
+              <option value="html" data-i18n="blockCopyHtml">HTML source</option>
+              <option value="png" data-i18n="blockCopyPng">PNG image</option>
+              <option value="svg" data-i18n="blockCopySvg">SVG file</option>
+            </select>
+          </label>
+        </div>
         <label class="setting" for="cleanOutboundLinks">
           <span class="setting-copy"><span id="cleanOutboundLinksLabel" class="setting-title" data-i18n="cleanOutboundLinksLabel">Clean outbound links</span><small id="cleanOutboundLinksHint" data-i18n="cleanOutboundLinksHint">Clean ChatGPT attribution from answer links and tagged links pasted into the chat.</small></span>
           <input type="checkbox" id="cleanOutboundLinks" role="switch" aria-labelledby="cleanOutboundLinksLabel" aria-describedby="cleanOutboundLinksHint" disabled>

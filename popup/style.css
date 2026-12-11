@@ -70,8 +70,10 @@ h2 { margin: 0 2px 7px; color: var(--muted); font-size: 11px; font-weight: 650; 
 .setting + .setting { border-top: 1px solid var(--line); }
 .subsettings { border-top: 1px solid var(--line); margin-inline-start: 14px; }
 .subsettings .setting { padding-inline-start: 8px; }
+#blockCopyEnabledOptions + .setting { border-top: 1px solid var(--line); }
 .card:has(#quoteReturnEnabled:not(:checked)) #quoteReturnEnabledOptions,
 .card:has(#leftEnabled:not(:checked)) #leftEnabledOptions,
+.card:has(#blockCopyEnabled:not(:checked)) #blockCopyEnabledOptions,
 .card:has(#rightEnabled:not(:checked)) #rightEnabledOptions { display: none; }
 .setting:hover { background: var(--hover); }
 .setting-copy { min-width: 0; }

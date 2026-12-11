@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(path.join(__dirname, '../src/block-export.js'), 'utf8');
+const source = ['preferences.js','block-export.js'].map(file => fs.readFileSync(path.join(__dirname,'../src',file),'utf8')).join('\n');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function setup({value = true, get, storageAvailable = true} = {}) {
@@ -64,7 +64,7 @@ function setup({value = true, get, storageAvailable = true} = {}) {
   return {
     host, copy, chrome, storageListeners,
     hover: () => events.pointerover({target: block, composedPath: () => [block]}),
-    change: (newValue, area = 'local') => { for (const listener of storageListeners) listener({blockCopyEnabled: {newValue}}, area); },
+    change: (newValue, area = 'local', key = 'blockCopyEnabled') => { for (const listener of storageListeners) listener({[key]: {newValue}}, area); },
     invalidate: () => { chrome.runtime.id = null; intervals[0](); },
     scans: () => scans,
     clipboardWrites: () => clipboardWrites
@@ -118,6 +118,22 @@ test('忽略其他存储区域；删除设置后恢复默认开启', async () =>
   page.change(undefined);
   page.hover();
   assert.equal(page.host.hidden, false);
+});
+
+test('格式即时切换，迟到的设置读取只应用未发生变化的字段', async () => {
+  let complete;
+  const read = new Promise(resolve => { complete = resolve; });
+  const page = setup({get: () => read});
+  page.change('svg','local','blockCopyFormat');
+  complete({blockCopyEnabled:true,blockCopyFormat:'png'});
+  await flush();
+  page.hover();
+  assert.equal(page.host.hidden,false);
+  assert.equal(page.copy.title,'下载图块 SVG');
+  page.change('png','local','blockCopyFormat');
+  assert.equal(page.copy.title,'复制图块 PNG');
+  page.change('invalid','local','blockCopyFormat');
+  assert.equal(page.copy.title,'复制图块 HTML');
 });
 
 test('读取设置失败时保持关闭，无存储 API 的独立页面保持原有行为', async () => {

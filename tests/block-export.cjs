@@ -3,11 +3,71 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const assert=require('node:assert/strict');
 
+async function imageExportScenario(page,popup,copy) {
+ const selectFormat=async format=>{
+  if (popup) {
+   await popup.locator('#blockCopyFormat').selectOption(format);
+   await page.bringToFront();
+  }
+  else await page.evaluate(format=>window.setBlockCopyFormat(format),format);
+ };
+ await page.route('https://chatgpt.com/test-block-image.svg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="red"/></svg>'}));
+ await page.evaluate(()=>document.querySelector('[data-dil-response]').insertAdjacentHTML('beforeend',
+  `<div id="image-export-card" data-d-component="grid" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:300px;gap:8px;padding:8px;background:#202124;color:white;font:16px/22px system-ui">
+   <div style="border-radius:8px;background:#243851;padding:6px"><p style="margin:0;word-break:break-all">三周学习周期复习计算机网络</p></div>
+   <div style="border-radius:8px;background:#243851;padding:6px"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20"><path d="M3 3h14v14H3z" fill="blue"/></svg><span>复习</span></div>
+   <div style="border-radius:8px;background:#254432;padding:6px"><img width="20" height="20" src="/test-block-image.svg"><span>C 语言</span><span hidden>隐藏内容</span></div>
+   <div style="grid-column:1/-1;height:1px;padding:4px 0;box-sizing:content-box;background-color:#abc;background-clip:content-box"></div>
+  </div>`));
+ const card=page.locator('#image-export-card');
+ await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+ await card.locator('p').hover();
+ const size=await card.boundingBox();
+ await selectFormat('svg');
+ await expect(copy).toHaveAttribute('aria-label','下载图块 SVG');
+ const [download]=await Promise.all([page.waitForEvent('download'),copy.click()]);
+ assert.equal(download.suggestedFilename(),'chatgpt-block.svg');
+ const svg=await fs.readFile(await download.path(),'utf8');
+ const parsed=await page.evaluate(svg=>{
+  const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
+  return {root:doc.documentElement.localName,text:[...doc.querySelectorAll('text')].map(node=>node.textContent),paths:doc.querySelectorAll('path').length,rects:doc.querySelectorAll('rect').length};
+ },svg);
+ assert.equal(parsed.root,'svg');
+ assert(parsed.text.join('').includes('三周学习周期复习计算机网络'));
+ assert(parsed.text.length>3,'中文换行应保留为独立的文本行');
+ assert(parsed.paths>0&&parsed.rects>=4,'应包含矢量图标和卡片');
+ assert.match(svg,/href="data:image\/png;base64,/);
+ assert.match(svg,/height="1" fill="rgb\(170, 187, 204\)"/);
+ assert.doesNotMatch(svg,/foreignObject|test-block-image|隐藏内容/);
+
+ await selectFormat('png');
+ await expect(copy).toHaveAttribute('aria-label','复制图块 PNG');
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:'https://chatgpt.com'});
+ await copy.click();await expect(copy).toHaveAttribute('data-state','success');
+ const png=await page.evaluate(async()=>{
+  const clipboard=await navigator.clipboard.read();
+  const image=await createImageBitmap(await clipboard[0].getType('image/png'));
+  const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
+  const context=canvas.getContext('2d');context.drawImage(image,0,0);
+  return {width:image.width,height:image.height,background:[...context.getImageData(1,1,1,1).data]};
+ });
+ assert.deepEqual(png,{width:2*Math.ceil(size.width),height:2*Math.ceil(size.height),background:[32,33,36,255]});
+ await selectFormat('svg');
+ await page.locator('#steps-card strong').first().hover();
+ const [stepsFile]=await Promise.all([page.waitForEvent('download'),copy.click()]);
+ const stepsSvg=await fs.readFile(await stepsFile.path(),'utf8');
+ assert.deepEqual([...stepsSvg.matchAll(/dominant-baseline="central"[^>]*>(\d+)<\/text>/g)].map(match=>match[1]),['1','2','1']);
+ assert.match(stepsSvg,/width="2" height="[^"]+" fill="rgb\(68, 68, 68\)"/);
+ await selectFormat('html');
+ console.log('PASS 原生 SVG 图块下载、中文换行、内嵌图片和 PNG 剪贴板');
+}
+
 async function blockExportScenario(page,popup) {
  const errors=[];
  const onError=error=>errors.push(error.message);
  page.on('pageerror',onError);
  try {
+  if (popup) await page.bringToFront();
   await page.goto('https://chatgpt.com/c/block-export');
   // Reproduce the live page's semantic components without loading private data.
   await page.evaluate(()=>{
@@ -271,6 +331,8 @@ async function blockExportScenario(page,popup) {
   } finally {await stepsNote.close();}
   console.log('PASS 步骤图块保留编号、内容缩进和随文字换行延长的连接线');
 
+  await imageExportScenario(page,popup,copy);
+
   if (popup) {
    const readyPopup=await require('./context-reload-scenario.cjs').reloadExtension(page,popup);
    await expect(host).toHaveCount(0);
@@ -290,8 +352,13 @@ if (require.main===module) (async()=>{
   const context=await browser.newContext({viewport:{width:1600,height:1000},reducedMotion:'reduce'});
   const page=await context.newPage();
   await page.route('https://chatgpt.com/**',route=>route.fulfill({path:path.join(__dirname,'fixture.html'),contentType:'text/html'}));
-  const sources=await Promise.all(['adapter','block-export'].map(name=>fs.readFile(path.resolve(__dirname,`../src/${name}.js`),'utf8')));
-  await page.addInitScript({content:`document.addEventListener('DOMContentLoaded', () => {\n${sources.join('\n')}\n}, {once:true});`});
+  const sources=await Promise.all(['preferences','adapter','block-export'].map(name=>fs.readFile(path.resolve(__dirname,`../src/${name}.js`),'utf8')));
+  await page.addInitScript({content:`
+   const listeners=new Set();
+   globalThis.chrome||={};
+   chrome.storage={local:{get:async defaults=>defaults},onChanged:{addListener:listener=>listeners.add(listener)}};
+   window.setBlockCopyFormat=newValue=>listeners.forEach(listener=>listener({blockCopyFormat:{newValue}},'local'));
+   document.addEventListener('DOMContentLoaded', () => {\n${sources.join('\n')}\n}, {once:true});`});
   await blockExportScenario(page);
  } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

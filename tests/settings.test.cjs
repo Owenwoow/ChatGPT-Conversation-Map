@@ -87,6 +87,7 @@ test('读取期间禁用控件，读取后恢复已有设置并为无效数据�
   assert.equal(page.input('autoCollapse').checked, true);
   assert.equal(page.input('immersiveMode').checked, true);
   assert.equal(page.input('blockCopyEnabled').checked, true);
+  assert.equal(page.input('blockCopyFormat').value, 'html');
   assert.equal(page.input('outlineWidth').value, 'auto');
   assert.equal(page.input('leftEnabled').disabled, false);
 });
@@ -162,14 +163,17 @@ test('连续调整同一设置时按顺序保存，较早的失败不覆盖较�
   assert.equal(page.status.dataset.state, 'error');
 });
 
-test('图块复制默认开启，可关闭并恢复已保存状态', async () => {
+test('图块复制默认是 HTML，格式和开关可独立保存', async () => {
   const page = openSettings();
   await flush();
   assert.equal(page.input('blockCopyEnabled').checked, true);
+  page.input('blockCopyFormat').value = 'svg';
+  await page.input('blockCopyFormat').listeners.change();
   page.input('blockCopyEnabled').checked = false;
   await page.input('blockCopyEnabled').listeners.change();
-  assert.deepEqual(page.writes, [{blockCopyEnabled: false}]);
-  const reopened = openSettings({settings: page.writes[0]});
+  assert.deepEqual(page.writes, [{blockCopyFormat: 'svg'}, {blockCopyEnabled: false}]);
+  const reopened = openSettings({settings: Object.assign({}, ...page.writes)});
   await flush();
   assert.equal(reopened.input('blockCopyEnabled').checked, false);
+  assert.equal(reopened.input('blockCopyFormat').value, 'svg');
 });

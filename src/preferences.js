@@ -5,11 +5,12 @@
     leftEnabled: true, hoverPreview: true, bookmarksEnabled: true,
     rightEnabled: true, outlineWidth: 'auto', autoExpand: true, autoCollapse: false,
     immersiveMode: false, collapseAnalysis: true, newChatTab: true, squareCorners: true,
-    blockCopyEnabled: true, cleanOutboundLinks: true
+    blockCopyEnabled: true, blockCopyFormat: 'html', cleanOutboundLinks: true
   });
   const choices = {
     quoteReturnStyle: ['link', 'excerpt'],
-    outlineWidth: ['auto', 'narrow', 'medium', 'wide']
+    outlineWidth: ['auto', 'narrow', 'medium', 'wide'],
+    blockCopyFormat: ['html', 'png', 'svg']
   };
   function readSetting(key, value) {
     const valid = choices[key] ? choices[key].includes(value) : typeof value === 'boolean';

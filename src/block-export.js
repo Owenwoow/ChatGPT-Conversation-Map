@@ -1,10 +1,11 @@
 (() => {
   'use strict';
   if (document.getElementById('dual-nav-export-host')) return;
-  const {adapter} = globalThis.DualNav;
+  const {adapter, preferences: {defaults, readSetting}} = globalThis.DualNav;
   const lifecycle = new AbortController();
   const options = {signal:lifecycle.signal};
-  const hidden = '[hidden],[inert],[aria-hidden="true"]';
+  const visuallyHidden = '[hidden],[inert]';
+  const hidden = `${visuallyHidden},[aria-hidden="true"]`;
   const imageComponent = '[data-d-component="image"]';
   const imageTrigger = `${imageComponent} button[data-d-component="pressable"]`;
   const imageControls = `${imageTrigger},${imageComponent} [data-saved] button`;
@@ -20,6 +21,11 @@
   const svgTags = new Set('svg g path rect circle ellipse line polyline polygon text tspan title'.split(' '));
   const dropTags = new Set('script style template noscript iframe object embed form input textarea select button canvas video audio'.split(' '));
   const svgAttributes = ['viewBox','width','height','d','points','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','dx','dy','transform','fill-rule','clip-rule','stroke-linecap','stroke-linejoin','stroke-width'];
+  const exportLabels = {
+    html: ['复制图块 HTML','已复制','复制失败'],
+    png: ['复制图块 PNG','已复制 PNG','复制 PNG 失败'],
+    svg: ['下载图块 SVG','已开始下载 SVG','下载 SVG 失败']
+  };
   const cssProperties = ['display','box-sizing','width','height','min-width','min-height','max-width','max-height','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','align-self','justify-content','gap','grid-template-columns','grid-column','grid-row','padding','margin','border','border-radius','background-color','background-clip','color','font-family','font-size','font-weight','font-style','line-height','text-align','text-decoration-line','white-space','overflow','overflow-wrap','aspect-ratio','object-fit','object-position','vertical-align','list-style-type','border-collapse','border-spacing','fill','stroke','stroke-width'];
   const host = document.createElement('div');
   host.id = 'dual-nav-export-host';
@@ -36,7 +42,8 @@
   let current = null, route = adapter.getKey(), frame = 0, hideTimer = 0, feedbackTimer = 0, disposed = false, keyboardFocus = false, copying = false;
   let extensionRuntime = false;
   try {extensionRuntime = !!globalThis.chrome?.runtime?.id;} catch {}
-  let enabled = true, settingsRevision = 0;
+  let enabled = defaults.blockCopyEnabled, format = defaults.blockCopyFormat;
+  let pendingSettings = new Set();
   let storageChanges = null;
   const resizeObserver = new ResizeObserver(schedulePosition);
 
@@ -50,20 +57,31 @@
     return false;
   }
   function resetFeedback() {
-    copy.dataset.state = 'idle'; copy.setAttribute('aria-label','复制图块 HTML'); status.textContent = '';
+    clearTimeout(feedbackTimer);
+    const [label] = exportLabels[format];
+    copy.dataset.state = 'idle'; copy.setAttribute('aria-label',label); copy.title = label; status.textContent = '';
   }
   function hide() {
     clearTimeout(hideTimer); clearTimeout(feedbackTimer); resizeObserver.disconnect();
     current = null; host.hidden = true; resetFeedback();
   }
-  function setEnabled(value) {
-    enabled = value !== false;
-    if (!enabled) hide();
+  function applySetting(key, value) {
+    if (key === 'blockCopyEnabled') {
+      enabled = readSetting(key,value);
+      if (!enabled) hide();
+    } else {
+      format = readSetting(key,value);
+      resetFeedback();
+    }
   }
+  const settingKeys = ['blockCopyEnabled','blockCopyFormat'];
   function onSettingsChanged(changes, area) {
-    if (area !== 'local' || !changes.blockCopyEnabled || !alive()) return;
-    settingsRevision++;
-    setEnabled(changes.blockCopyEnabled.newValue);
+    if (area !== 'local' || !alive()) return;
+    for (const key of settingKeys) {
+      if (!changes[key]) continue;
+      pendingSettings?.add(key);
+      applySetting(key,changes[key].newValue);
+    }
   }
   function scheduleHide() {
     clearTimeout(hideTimer);
@@ -147,6 +165,12 @@
     return properties.map(property => [property,style.getPropertyValue(property)])
       .filter(([,value]) => portableStyle(value)).map(([property,value]) => `${property}:${value}`).join(';');
   }
+  function iconAttributes(node, names = svgAttributes) {
+    return names.map(name => {
+      const value = node.getAttribute(name);
+      return value && !/url\s*\(|javascript:|data:/i.test(value) ? ` ${name}="${escape(value)}"` : '';
+    }).join('');
+  }
   function exportBlock(block) {
     let count = 0;
     const stepNumbers = new Map();
@@ -229,10 +253,7 @@
         } catch {}
       }
       if (svgTags.has(tag)) {
-        for (const name of svgAttributes) {
-          const value = node.getAttribute(name);
-          if (value && !/url\s*\(|javascript:|data:/i.test(value)) attributes += ` ${name}="${escape(value)}"`;
-        }
+        attributes += iconAttributes(node);
         if (tag === 'svg') attributes += ' xmlns="http://www.w3.org/2000/svg"';
       }
       if (['td','th'].includes(tag)) {
@@ -244,11 +265,248 @@
     if (result.length > 1000000) throw new Error('图块过大');
     return `${result}\n`;
   }
+
+  const imagePixelLimit = 16_000_000;
+  const textStyles = ['color','font-family','font-size','font-weight','font-style','letter-spacing','text-decoration-line'];
+  const iconStyles = ['color','fill','fill-opacity','stroke','stroke-opacity','stroke-width','opacity','font-family','font-size','font-weight'];
+
+  function loadImage(blob) {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    image.src = url;
+    return image.decode().then(() => image).finally(() => URL.revokeObjectURL(url));
+  }
+
+  async function embedImage(image, width, height, fit, position, scale) {
+    const src = imageUrl(image);
+    if (!src) throw new Error('无法读取图块图片');
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    function encode(source) {
+      const naturalWidth = source.naturalWidth, naturalHeight = source.naturalHeight;
+      let w = width, h = height;
+      if (fit !== 'fill') {
+        let ratio = Math.min(width/naturalWidth,height/naturalHeight);
+        if (fit === 'cover') ratio = Math.max(width/naturalWidth,height/naturalHeight);
+        if (fit === 'scale-down') ratio = Math.min(scale,ratio);
+        if (fit === 'none') ratio = scale;
+        w = naturalWidth*ratio; h = naturalHeight*ratio;
+      }
+      const [horizontal,vertical] = position.split(' ');
+      const offset = (value,space) => {
+        if (value?.endsWith('%')) return space*parseFloat(value)/100;
+        if (value?.endsWith('px')) return parseFloat(value)*scale;
+        return space/2;
+      };
+      canvas.getContext('2d').drawImage(source,offset(horizontal,width-w),offset(vertical,height-h),w,h);
+      return canvas.toDataURL('image/png');
+    }
+    try {
+      await image.decode();
+      if (imageUrl(image) === src) return encode(image);
+    } catch {}
+    // A cross-origin image can taint the canvas even if it is already visible.
+    const response = await fetch(src,{referrerPolicy:'no-referrer',signal:AbortSignal.timeout(8000)});
+    if (!response.ok) throw new Error('无法读取图块图片');
+    const source = await loadImage(await response.blob());
+    canvas.width = width;
+    return encode(source);
+  }
+
+  function exportImage(block) {
+    const origin = block.getBoundingClientRect();
+    const width = Math.ceil(origin.width), height = Math.ceil(origin.height);
+    if (!width || !height || width > 8192 || height > 8192 || width*height > imagePixelLimit) throw new Error('图块过大');
+    const scale = Math.min(2, Math.sqrt(imagePixelLimit/(width*height)),8192/width,8192/height);
+    const range = document.createRange();
+    const metrics = document.createElement('canvas').getContext('2d');
+    const segments = new Intl.Segmenter();
+    const parts = [];
+    const stepNumbers = new Map();
+    let count = 0, textLength = 0, imagePixels = 0;
+
+    function bounds(rect) {
+      return `x="${rect.left-origin.left}" y="${rect.top-origin.top}" width="${rect.width}" height="${rect.height}"`;
+    }
+    function textAt(value, style, x, top, options = '') {
+      metrics.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+      const ascent = metrics.measureText(value).fontBoundingBoxAscent;
+      const css = `fill:currentColor;${inlineStyle(style,textStyles)}`;
+      return `<text x="${x-origin.left}" y="${top+ascent-origin.top}" xml:space="preserve" style="${escape(css)}" ${options}>${escape(value)}</text>`;
+    }
+    function drawText(node, style) {
+      const value = node.nodeValue;
+      if (!value.trim()) return;
+      textLength += value.length;
+      if (textLength > 30_000) throw new Error('图块过大');
+      const collapse = !['pre','pre-wrap','break-spaces'].includes(style.whiteSpace);
+      const rtl = style.direction === 'rtl';
+      const draw = (text, rect) => {
+        if (!rect.width) return;
+        parts.push(textAt(collapse ? text.replace(/[\t\n\r\f ]+/g,' ') : text,style,
+          rtl ? rect.right : rect.left,rect.top,rtl ? 'direction="rtl"' : ''));
+      };
+      range.selectNodeContents(node);
+      const rects = range.getClientRects();
+      if (rects.length <= 1) {
+        if (rects.length) draw(value,rects[0]);
+        return;
+      }
+      // A text node can wrap across several visual lines. Use the browser's
+      // measured positions without splitting surrogate pairs or combining marks.
+      let line, start = 0, end = 0;
+      for (const {index,segment} of segments.segment(value)) {
+        range.setStart(node,index); range.setEnd(node,index+segment.length);
+        const rect = range.getBoundingClientRect();
+        if (!rect.width) continue;
+        if (line && Math.abs(line.top-rect.top) > .5) {draw(value.slice(start,end),line); line = null;}
+        if (!line) {
+          line = {top:rect.top,left:rect.left,right:rect.right,width:rect.width};
+          start = index;
+        } else {
+          line.left = Math.min(line.left,rect.left); line.right = Math.max(line.right,rect.right);
+        }
+        end = index+segment.length;
+      }
+      if (line) draw(value.slice(start,end),line);
+    }
+    function icon(node, rect) {
+      if (++count > 2500) throw new Error('图块过大');
+      if (node.nodeType === Node.TEXT_NODE) return escape(node.nodeValue);
+      const tag = node.localName;
+      if (!svgTags.has(tag) || node.matches(visuallyHidden)) return '';
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility !== 'visible') return '';
+      const attributes = rect ? ` ${bounds(rect)}${iconAttributes(node,['viewBox','preserveAspectRatio'])}` : iconAttributes(node);
+      return `<${tag}${attributes} style="${escape(inlineStyle(style,iconStyles))}">${Array.from(node.childNodes,child => icon(child)).join('')}</${tag}>`;
+    }
+    function drawStep(node, rect, style) {
+      const list = node.parentElement;
+      const number = (stepNumbers.get(list) || 0) + 1;
+      stepNumbers.set(list,number);
+      const marker = node.firstElementChild;
+      if (marker?.matches('span[data-d-marker="number"][aria-hidden="true"]:not([hidden],[inert])')) {
+        const markerRect = marker.getBoundingClientRect();
+        const markerStyle = getComputedStyle(marker,'::before');
+        if (markerRect.width && markerStyle.content.startsWith('counter(')) {
+          const css = `fill:currentColor;${inlineStyle(markerStyle,textStyles)}`;
+          const x = markerRect.left+markerRect.width/2-origin.left;
+          const y = markerRect.top+markerRect.height/2-origin.top;
+          parts.push(`<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" style="${escape(css)}">${number}</text>`);
+        }
+      }
+      if (node.getAttribute('data-d-connector') !== 'solid') return;
+      const line = getComputedStyle(node,'::after');
+      const start = parseFloat(line.insetInlineStart), top = parseFloat(line.insetBlockStart);
+      const width = parseFloat(line.width), height = rect.height-top-parseFloat(line.insetBlockEnd);
+      if (line.content !== '""' || line.position !== 'absolute' || !width || !(height > 0) || !Number.isFinite(start)) return;
+      const left = style.direction === 'rtl' ? rect.right-start-width : rect.left+start;
+      parts.push(`<rect ${bounds({left,top:rect.top+top,width,height})} fill="${escape(line.backgroundColor)}"/>`);
+    }
+    function drawElement(node, style) {
+      const rect = node.getBoundingClientRect();
+      if (node.localName === 'svg') {parts.push(icon(node,rect)); return;}
+      const opacity = style.opacity;
+      if (opacity !== '1') parts.push(`<g opacity="${escape(opacity)}">`);
+      const radius = style.borderTopLeftRadius.split(' ');
+      const toPixels = (value,size) => parseFloat(value)*(value.endsWith('%') ? size/100 : 1);
+      const rx = toPixels(radius[0],rect.width), ry = toPixels(radius[1] || radius[0],rect.height);
+      const rounded = rx || ry ? ` rx="${rx}" ry="${ry}"` : '';
+      const color = node === block ? opaqueBackground(node) : style.backgroundColor;
+      if (rect.width && rect.height && color !== 'rgba(0, 0, 0, 0)') {
+        if (node !== block && style.backgroundClip === 'content-box') {
+          const inset = side => parseFloat(style[`padding${side}`]) + parseFloat(style[`border${side}Width`]);
+          const left = inset('Left'), top = inset('Top');
+          const content = {left:rect.left+left,top:rect.top+top,width:rect.width-left-inset('Right'),height:rect.height-top-inset('Bottom')};
+          if (content.width > 0 && content.height > 0) parts.push(`<rect ${bounds(content)} fill="${escape(color)}"/>`);
+        } else {
+          parts.push(`<rect ${bounds(rect)}${rounded} fill="${escape(color)}"/>`);
+        }
+      }
+      const border = parseFloat(style.borderTopWidth);
+      if (border && ['Right','Bottom','Left'].every(side => style[`border${side}Width`] === style.borderTopWidth && style[`border${side}Color`] === style.borderTopColor)) {
+        const inset = border/2;
+        const inner = {left:rect.left+inset,top:rect.top+inset,width:Math.max(0,rect.width-border),height:Math.max(0,rect.height-border)};
+        parts.push(`<rect ${bounds(inner)} rx="${Math.max(0,rx-inset)}" ry="${Math.max(0,ry-inset)}" fill="none" stroke="${escape(style.borderTopColor)}" stroke-width="${border}"/>`);
+      } else {
+        for (const [side,x1,y1,x2,y2] of [
+          ['Top',0,0,rect.width,0],['Right',rect.width,0,rect.width,rect.height],
+          ['Bottom',0,rect.height,rect.width,rect.height],['Left',0,0,0,rect.height]
+        ]) {
+          const size = parseFloat(style[`border${side}Width`]);
+          if (!size) continue;
+          const x = rect.left-origin.left, y = rect.top-origin.top;
+          parts.push(`<line x1="${x+x1}" y1="${y+y1}" x2="${x+x2}" y2="${y+y2}" stroke="${escape(style[`border${side}Color`])}" stroke-width="${size}"/>`);
+        }
+      }
+      const isImage = node.localName === 'img';
+      const clipped = rect.width && rect.height && (isImage ? rounded : /^(hidden|clip)$/.test(style.overflow));
+      if (clipped) {
+        const clip = `clip-${count}`;
+        parts.push(`<clipPath id="${clip}"><rect ${bounds(rect)}${rounded}/></clipPath><g clip-path="url(#${clip})">`);
+      }
+      if (isImage && rect.width && rect.height) {
+        const w = Math.ceil(rect.width*scale), h = Math.ceil(rect.height*scale);
+        imagePixels += w*h;
+        if (imagePixels > imagePixelLimit) throw new Error('图块图片过大');
+        const {objectFit,objectPosition} = style;
+        parts.push(async () => `<image ${bounds(rect)} href="${await embedImage(node,w,h,objectFit,objectPosition,scale)}" preserveAspectRatio="none"/>`);
+      } else {
+        if (node.matches(numberedSteps)) drawStep(node,rect,style);
+        const children = node.matches(imageComponent) ? [node.querySelector('img')].filter(Boolean) : node.childNodes;
+        for (const child of children) draw(child,style);
+      }
+      if (clipped) parts.push('</g>');
+      if (opacity !== '1') parts.push('</g>');
+    }
+    function draw(node, parentStyle) {
+      if (++count > 2500) throw new Error('图块过大');
+      if (node.nodeType === Node.TEXT_NODE) {drawText(node,parentStyle); return;}
+      if (node.nodeType !== Node.ELEMENT_NODE || dropTags.has(node.localName) || node.matches(node.localName === 'svg' ? visuallyHidden : hidden)) return;
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0') return;
+      drawElement(node,style);
+    }
+
+    draw(block);
+    return Promise.all(parts.map(part => typeof part === 'function' ? part() : part)).then(content => {
+      const body = content.join('').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${body}</svg>`;
+      return {blob:new Blob([svg],{type:'image/svg+xml'}),width:Math.floor(width*scale),height:Math.floor(height*scale)};
+    });
+  }
+
+  async function renderPng(block) {
+    const {blob,width,height} = await exportImage(block);
+    const image = await loadImage(blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    canvas.getContext('2d').drawImage(image,0,0,width,height);
+    return new Promise((resolve,reject) => canvas.toBlob(png => {
+      if (png) resolve(png); else reject(new Error('无法生成 PNG'));
+    },'image/png'));
+  }
+  async function copyPng(block) {
+    // Pass the promise to Chromium before asynchronous image decoding so the
+    // clipboard request is made while the user click still grants activation.
+    if (!navigator.clipboard?.write || typeof ClipboardItem !== 'function') throw new Error('无法写入图片剪贴板');
+    const png = Promise.resolve().then(() => renderPng(block));
+    await Promise.all([png,navigator.clipboard.write([new ClipboardItem({'image/png':png})])]);
+  }
+  function downloadSvg(blob) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url; link.download = 'chatgpt-block.svg';
+    try {link.click();}
+    finally {setTimeout(() => URL.revokeObjectURL(url),30_000);}
+  }
+
   function feedback(success) {
     clearTimeout(feedbackTimer);
     copy.dataset.state = success ? 'success' : 'error';
-    const message = success ? '已复制' : '复制失败';
+    const message = exportLabels[format][success ? 1 : 2];
     copy.setAttribute('aria-label',message); status.textContent = message;
+    copy.title = message;
     feedbackTimer = setTimeout(resetFeedback,1400);
   }
   function validTarget() {
@@ -282,12 +540,21 @@
   }
   copy.addEventListener('click',async () => {
     const block = validTarget(); if (!block || copying) return;
+    const selected = format;
     copying = true; copy.setAttribute('aria-busy','true');
     try {
-      // Plain text preserves the complete HTML block when pasted into Markdown source.
-      await writeClipboard(exportBlock(block));
-      if (current === block && alive()) feedback(true);
-    } catch {if (current === block && alive()) feedback(false);}
+      if (selected === 'png') {
+        await copyPng(block);
+      } else if (selected === 'svg') {
+        const {blob} = await exportImage(block);
+        if (!alive()) return;
+        downloadSvg(blob);
+      } else {
+        // Plain text preserves the complete HTML block in Markdown source.
+        await writeClipboard(exportBlock(block));
+      }
+      if (current === block && selected === format && alive()) feedback(true);
+    } catch {if (current === block && selected === format && alive()) feedback(false);}
     finally {copying = false; copy.removeAttribute('aria-busy');}
   },options);
   document.addEventListener('pointerover',event => {
@@ -318,10 +585,10 @@
       enabled = false;
       storageChanges = storage.onChanged;
       storageChanges.addListener(onSettingsChanged);
-      const revision = settingsRevision;
-      storage.local.get({blockCopyEnabled:true}).then(settings => {
-        if (alive() && settingsRevision === revision) setEnabled(settings.blockCopyEnabled);
-      }).catch(() => {alive();});
+      storage.local.get({blockCopyEnabled:defaults.blockCopyEnabled,blockCopyFormat:defaults.blockCopyFormat}).then(settings => {
+        if (!alive()) return;
+        for (const key of settingKeys) if (!pendingSettings.has(key)) applySetting(key,settings[key]);
+      }).catch(() => {alive();}).finally(() => {pendingSettings = null;});
     }
-  } catch {if (alive()) setEnabled(false);}
+  } catch {if (alive()) applySetting('blockCopyEnabled',false);}
 })();

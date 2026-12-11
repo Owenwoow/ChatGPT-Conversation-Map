@@ -29,7 +29,7 @@
 | Read a specific section of a long answer. | The **hierarchical answer outline** recognizes H1–H6 headings, supports section jumps, highlights the current heading, and lets you expand or collapse branches individually or all at once. |
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
 | Keep the reading area comfortable. | The **adaptive layout** sizes the outline to available space. Optional **immersive mode** closes the ChatGPT sidebar after sending the second and subsequent messages. |
-| Save a card or grid to your notes. | **Block copying** adds a copy icon to supported static cards and grids, preserving layout, colors, and editable text where possible for pasting into Obsidian. |
+| Save a card or grid to your notes. | **Block copying** exports static cards and grids as HTML, PNG, or SVG for use in Obsidian. |
 
 Supports light and dark appearance, keyboard focus and controls, Escape to collapse, and the system's reduced-motion preference. Outline updates preserve its scroll position and focus. New turns preserve minimap focus, while open previews update with the answer.
 
@@ -88,9 +88,13 @@ When a ChatGPT link preview opens on the right, the outline moves out of its way
 
 ### Copy static blocks
 
-Hover a supported static card or grid in an answer and click its top-right copy icon. A green check briefly confirms success. Paste into **Obsidian's source mode**, then switch to reading view.
+Choose an export format under **Chat tools → Copy content blocks**. Hover over a static card or grid and click its top-right button.
 
-Block copying preserves text and HTTPS image links in static cards and grids. Components with a native download use the site's own control. Interactive forms and canvases stay on the page. Exported HTML uses inline styles and strips scripts and page controls.
+- **HTML source (default)** copies editable markup and preserves HTTPS image links. Paste it in Obsidian's source mode and switch to reading view.
+- **PNG image** copies an image you can paste into Obsidian as an attachment.
+- **SVG file** downloads a scalable image you can drag into Obsidian. Text, backgrounds, and supported icons remain vector elements. Existing photos and other images are embedded as bitmaps.
+
+Image formats use the layout on the page at export time. Complex CSS effects may differ. If the browser blocks access to an external image, use HTML. Components with a native download use the site's own control.
 
 ## Privacy and permissions
 
