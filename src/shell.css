@@ -77,20 +77,3 @@
 }
 .dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
 ::highlight(dual-nav-quote) { background-color: #ffda76; color: #292114; }
-
-/* ChatGPT uses the same radius for the divider, the main pane and its clip. */
-:root:has(> #dual-navigator-host[data-square-corners="true"]) [data-app-shell-frame] {
-  --app-shell-window-radius: 0px !important;
-}
-
-:root:has(> #dual-navigator-host[data-square-corners="true"]) [data-app-shell-workspace] {
-  --app-shell-rail-corner-radius: 0px !important;
-}
-
-/* 悬浮侧栏启用内容时，框架仍将固定侧栏标记为收起。 */
-@media (min-width: 768px) {
-  :root:has([data-app-shell-sidebar-open="false"] #app-shell-sidebar [data-slate-sidebar-content="true"]:not([data-sidebar-collapsed], [inert]))
-    > #dual-navigator-host::part(left-map) {
-    display: none;
-  }
-}

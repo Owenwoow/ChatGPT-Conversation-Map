@@ -62,7 +62,6 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Auto-collapse | Off | Close an automatically opened outline when the pointer or focus leaves it. Manually opened outlines stay open. |
 | Collapse analysis details | On | Fold analysis details automatically. Select the status to view the output. |
 | Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
-| Straight sidebar edge | On | Square off the edge where the sidebar meets the chat. Turn this off to use the page’s own corners. |
 | Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
 
