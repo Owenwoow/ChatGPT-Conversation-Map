@@ -41,12 +41,12 @@ module.exports = async function quoteReturnScenario(browser, popup) {
       });
     }
     // Install the scenario before document_idle, including when testing the real extension.
-    const body = fixture.replace('</body>', () => `<script>(${setupQuoteFixture})();</script></body>`);
-    await page.route('https://chatgpt.com/**', route => route.fulfill({body, contentType: 'text/html'}));
+    const html = fixture.replace('</body>', () => `<script>(${setupQuoteFixture})();</script></body>`);
+    await page.route('https://chatgpt.com/**', route => route.fulfill({body: html, contentType: 'text/html'}));
     await page.goto('https://chatgpt.com/c/quote-return-test');
     if (!popup) {
       await page.addStyleTag({path: path.join(__dirname, '../src/shell.css')});
-      for (const script of ['preferences', 'adapter', 'model', 'quote-return', 'content']) {
+      for (const script of ['preferences', 'adapter', 'model', 'annotation', 'quote-return', 'content']) {
         await page.addScriptTag({path: path.join(__dirname, `../src/${script}.js`)});
       }
     }
@@ -190,32 +190,42 @@ module.exports = async function quoteReturnScenario(browser, popup) {
     expect(await page.evaluate(() => CSS.highlights.has('dual-nav-quote'))).toBe(false);
     console.log('PASS 引用返回、入口设置、键盘定位与重复原句变化回退');
 
-    const answer = page.locator(`[data-message-id="a${next}"]`);
-    const answerBody = answer.locator('.markdown');
-    const recovery = answer.locator('.dual-nav-annotation-recovery');
-    await answerBody.evaluate(body => { body.innerHTML = '<p><strong>已显示的回答。</strong> :codex-annotation</p>'; });
-    await expect(recovery).toHaveAccessibleName('复制纯文本补发请求');
-    await expect(answerBody).toHaveText('已显示的回答。 :codex-annotation');
+    const body = page.locator(`[data-message-id="a${next}"] .markdown`);
+    await body.evaluate((element, id) => {
+      const message = {
+        id, author: {role: 'assistant'}, status: 'finished_successfully',
+        content: {content_type: 'text', parts: [
+          '对，**简单**。 :codex-annotation{index="1" id="abc"}后续文字:codex-annotation{index="2" id="def"}<img src=x>'
+        ]}
+      };
+      element.__reactFiber$fixture = {return: {memoizedProps: {message}}};
+      element.innerHTML = '<p>对，<strong>简单</strong>。 :codex-annotation</p>';
+    }, 'a' + next);
+    await expect(body).toHaveText('对，简单。 后续文字<img src=x>');
+    await expect(body.locator('strong')).toHaveText('简单');
+    await expect(body.locator('img')).toHaveCount(0);
+    await body.evaluate(element => {
+      element.__reactFiber$fixture.return.memoizedProps.message.id = 'other';
+      element.textContent = '对，简单。 :codex-annotation';
+      element.dispatchEvent(new Event('dual-nav-recover-annotation', {bubbles: true}));
+    });
+    await expect(body).toHaveText('对，简单。 :codex-annotation');
+    console.log('PASS 同一回复批注后续原文恢复、格式保留、纯文本与消息隔离');
 
-    await answer.evaluate(element => element.setAttribute('data-is-streaming', 'true'));
-    await expect(recovery).toHaveCount(0);
-    await answer.evaluate(element => element.removeAttribute('data-is-streaming'));
-    await expect(recovery).toBeVisible();
-
-    if (!popup) {
-      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: {
-        writeText: async text => { window.recoveryRequest = text; }
-      }}));
-      await recovery.click();
-      await expect(recovery).toHaveAccessibleName('已复制，粘贴到输入框发送');
-      expect(await page.evaluate(() => window.recoveryRequest)).toContain('完整重发你上一条回答');
-      await expect(root.locator('.tick')).toHaveCount(next + 1);
-      await expect(page.locator('#prompt-textarea')).toBeEmpty();
-    }
-
-    await answerBody.evaluate(body => { body.innerHTML = '<p>文档示例 <code>:codex-annotation</code></p>'; });
-    await expect(recovery).toHaveCount(0);
-    console.log('PASS 批注标记异常的补发入口、流式状态与代码示例保护');
+    await page.evaluate(() => {
+      const passage = '长文中间的这一段，应该可以准确返回。';
+      document.querySelector('[data-message-id="a0"] .markdown').innerHTML =
+        '<p>' + '前文'.repeat(1200) + '</p><p>' + passage + '</p><p>' + '后文'.repeat(1200) + '</p>';
+      addTurn(20, '<p>解释这句话。</p>');
+      document.querySelector('[data-message-id="u20"]').innerHTML =
+        '<button data-annotation-attachment="true"><span>1 条注释</span><span>这是什么</span><span>“<span>' + passage + '</span>”</span></button>';
+    });
+    await button(20).click({timeout: 5000});
+    await expect.poll(() => page.evaluate(() => {
+      const range = [...(CSS.highlights.get('dual-nav-quote') || [])][0];
+      return range && range.getBoundingClientRect().top < innerHeight && range.toString();
+    })).toBe('长文中间的这一段，应该可以准确返回。');
+    console.log('PASS 从已发送的注释卡片恢复长文原句并高亮');
   } finally {
     await page.close();
   }

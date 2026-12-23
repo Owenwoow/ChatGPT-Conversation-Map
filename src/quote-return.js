@@ -68,7 +68,7 @@
   }
 
   function resolveRange(body, anchor) {
-    if (body.contains(anchor.range.commonAncestorContainer) && anchor.range.toString() === anchor.text) return anchor.range;
+    if (anchor.range && body.contains(anchor.range.commonAncestorContainer) && anchor.range.toString() === anchor.text) return anchor.range;
     // If the original paragraph survived an edit, an identical sentence in
     // another paragraph cannot be the one the reader selected.
     const sameParagraph = anchor.withinParagraph && body.contains(anchor.paragraph);
@@ -90,6 +90,32 @@
     return null;
   }
 
+  function annotationText(element) {
+    const cards = element?.querySelectorAll('[data-annotation-attachment="true"]');
+    if (cards?.length !== 1) return '';
+    // The card combines the question and a separately quoted passage.
+    for (const span of cards[0].querySelectorAll('span')) {
+      const match = span.textContent.trim().match(/^“([\s\S]+)”$/);
+      if (match && span.querySelector('span')) return match[1].trim();
+    }
+    return '';
+  }
+
+  function restoreAnnotation(turns, index, text) {
+    let source;
+    for (let i = 0; i < index; i++) {
+      const answer = turns[i].assistant;
+      if (!answer?.text.includes(compact(text))) continue;
+      if (source || !answer.element?.isConnected) return null;
+      const body = answer.element.querySelector(adapter.selectors.body) || answer.element;
+      const content = body.textContent;
+      const offset = content.indexOf(text);
+      if (offset < 0 || content.indexOf(text, offset + 1) !== -1) return null;
+      source = answer.id;
+    }
+    return source ? {source, text, preview: compact(text), before: '', after: '', otherScore: -1} : null;
+  }
+
   function matchesPreview(element, text) {
     const preview = compact(element.textContent);
     if (preview === text) return true;
@@ -100,6 +126,7 @@
   function composerHasQuote(composer, anchor, activated) {
     if (!composer) return false;
     const text = anchor.preview;
+    if (compact(annotationText(composer)) === text) return true;
     // The native quote is a separate preview. The typed question may itself
     // contain a copy of the sentence and is never evidence of an attachment.
     return Array.from(composer.querySelectorAll('*')).some(element => {
@@ -134,42 +161,10 @@
     return null;
   }
 
-  function endsWithBrokenAnnotation(answer) {
-    if (!answer.text.endsWith(':codex-annotation')) return false;
-    const body = answer.element.querySelector(adapter.selectors.body) || answer.element;
-    const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, node =>
-      node.data.trim() && !node.parentElement.closest('button,[role="toolbar"],[hidden],[aria-hidden="true"]')
-        ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
-    const tail = walker.lastChild();
-    return !!tail && !tail.parentElement.closest('pre,code,kbd,samp,a,blockquote') &&
-      /(?:^|[\s.!?。！？]):codex-annotation\s*$/.test(tail.data);
-  }
-
-  function createAnnotationRecovery(signal) {
-    const chinese = /^zh\b/i.test(document.documentElement.lang || navigator.language);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'dual-nav-annotation-recovery';
-    button.setAttribute('aria-label', chinese ? '复制纯文本补发请求' : 'Copy request for a plain reply');
-    button.addEventListener('click', async () => {
-      const request = chinese
-        ? '请用普通 Markdown 完整重发你上一条回答，引用时请用 Markdown 引用块。请只复述已有结果，避免重做之前的操作。'
-        : 'Please resend your previous reply in full as plain Markdown. Use Markdown blockquotes for quotations. Restate the existing result without repeating any actions.';
-      try {
-        await navigator.clipboard.writeText(request);
-        button.setAttribute('aria-label', chinese ? '已复制，粘贴到输入框发送' : 'Copied. Paste into the composer and send.');
-      } catch {
-        button.setAttribute('aria-label', chinese ? '复制失败，点击重试' : 'Copy failed. Click to retry.');
-      }
-    }, {signal});
-    return button;
-  }
-
   function createQuoteReturns({getSnapshot, onJump, signal}) {
     let enabled = false, showHighlight = true, linkStyle = root.DualNav.preferences.defaults.quoteReturnStyle;
     let recent = null, attached = null, pending = null, highlightTimer = 0;
     const links = new Map(), buttons = new Map();
-    let annotationRecovery = null;
     function rememberSelection() {
       if (!enabled) return;
       const selection = readSelection(getSnapshot());
@@ -206,19 +201,11 @@
     }
 
     function update(snapshot, turns) {
-      // A plain follow-up can request the last reply again when ChatGPT cuts it off.
-      const answer = turns.at(-1)?.assistant;
-      const recoveryTarget = answer && !snapshot.streaming && snapshot.main?.contains(answer.element) &&
-        endsWithBrokenAnnotation(answer) ? answer.element : null;
-      if (annotationRecovery && annotationRecovery.parentElement !== recoveryTarget) {
-        annotationRecovery.remove();
-        annotationRecovery = null;
+      for (const message of snapshot.messages) {
+        if (message.role !== 'assistant' || message.streaming || !message.text.endsWith(':codex-annotation')) continue;
+        const body = message.element.querySelector(adapter.selectors.body) || message.element;
+        body.dispatchEvent(new Event('dual-nav-recover-annotation', {bubbles: true}));
       }
-      if (recoveryTarget && !annotationRecovery) {
-        annotationRecovery = createAnnotationRecovery(signal);
-        recoveryTarget.append(annotationRecovery);
-      }
-
       if (!enabled) return;
       if (pending && performance.now() - pending.at > 15000) pending = null;
       if (pending) {
@@ -231,6 +218,14 @@
               Array.from(quoted).some(element => matchesPreview(element, anchor.preview)))) links.set(last.id, anchor);
           pending = recent = attached = null;
         }
+      }
+      // A comment can be submitted outside the composer, or predate this page load.
+      for (const [index, turn] of turns.entries()) {
+        if (links.has(turn.id) || !turn.user?.element?.isConnected) continue;
+        const text = annotationText(turn.user.element);
+        if (!text) continue;
+        const anchor = restoreAnnotation(turns, index, text);
+        if (anchor) links.set(turn.id, anchor);
       }
       if (!links.size) return;
       const mounted = new Set();
@@ -299,8 +294,6 @@
     function reset() {
       hideLinks();
       links.clear();
-      annotationRecovery?.remove();
-      annotationRecovery = null;
     }
     signal.addEventListener('abort', reset, {once:true});
     return {configure, noteSend, update, reset, highlight, clearHighlight};
