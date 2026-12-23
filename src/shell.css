@@ -76,4 +76,21 @@
   border-color: color-mix(in srgb, currentColor 30%, transparent);
 }
 .dual-nav-quote-return:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+.dual-nav-annotation-recovery {
+  inline-size: fit-content;
+  margin-block-start: .5rem;
+  padding: .35rem .65rem;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .875rem;
+  cursor: pointer;
+}
+.dual-nav-annotation-recovery::after { content: attr(aria-label); }
+.dual-nav-annotation-recovery:is(:hover, :focus-visible) {
+  background: var(--main-surface-secondary, color-mix(in srgb, currentColor 8%, transparent));
+}
+.dual-nav-annotation-recovery:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 ::highlight(dual-nav-quote) { background-color: #ffda76; color: #292114; }

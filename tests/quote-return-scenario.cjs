@@ -189,6 +189,33 @@ module.exports = async function quoteReturnScenario(browser, popup) {
     await expect(root.locator('.status')).toContainText('已回到原段落');
     expect(await page.evaluate(() => CSS.highlights.has('dual-nav-quote'))).toBe(false);
     console.log('PASS 引用返回、入口设置、键盘定位与重复原句变化回退');
+
+    const answer = page.locator(`[data-message-id="a${next}"]`);
+    const answerBody = answer.locator('.markdown');
+    const recovery = answer.locator('.dual-nav-annotation-recovery');
+    await answerBody.evaluate(body => { body.innerHTML = '<p><strong>已显示的回答。</strong> :codex-annotation</p>'; });
+    await expect(recovery).toHaveAccessibleName('复制纯文本补发请求');
+    await expect(answerBody).toHaveText('已显示的回答。 :codex-annotation');
+
+    await answer.evaluate(element => element.setAttribute('data-is-streaming', 'true'));
+    await expect(recovery).toHaveCount(0);
+    await answer.evaluate(element => element.removeAttribute('data-is-streaming'));
+    await expect(recovery).toBeVisible();
+
+    if (!popup) {
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {value: {
+        writeText: async text => { window.recoveryRequest = text; }
+      }}));
+      await recovery.click();
+      await expect(recovery).toHaveAccessibleName('已复制，粘贴到输入框发送');
+      expect(await page.evaluate(() => window.recoveryRequest)).toContain('完整重发你上一条回答');
+      await expect(root.locator('.tick')).toHaveCount(next + 1);
+      await expect(page.locator('#prompt-textarea')).toBeEmpty();
+    }
+
+    await answerBody.evaluate(body => { body.innerHTML = '<p>文档示例 <code>:codex-annotation</code></p>'; });
+    await expect(recovery).toHaveCount(0);
+    console.log('PASS 批注标记异常的补发入口、流式状态与代码示例保护');
   } finally {
     await page.close();
   }
