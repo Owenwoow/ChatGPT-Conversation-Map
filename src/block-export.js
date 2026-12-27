@@ -107,33 +107,60 @@
       return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
     } catch {return null;}
   }
-  function canExport(block) {
-    return !block.querySelector(unsupported) && Array.from(block.querySelectorAll('img')).every(imageUrl);
+  function canExport(block, trace) {
+    const control = block.querySelector(unsupported);
+    trace?.('staticContent', !control, control || block);
+    if (control) return false;
+    const invalid = Array.from(block.querySelectorAll('img')).find(image => !imageUrl(image));
+    trace?.('imageUrl', !invalid, invalid || block);
+    return !invalid;
   }
-  function findBlock(target) {
-    if (!(target instanceof Element) || target.closest(`${excluded},${hidden}`)) return null;
+  function findBlock(target, trace) {
+    if (!(target instanceof Element)) return null;
+    const skip = target.closest(`${excluded},${hidden}`);
+    trace?.('eligibleTarget', !skip, skip || target);
+    if (skip) return null;
     const message = target.closest(adapter.selectors.message);
-    if (!message || message.closest(adapter.selectors.sidePanel)) return null;
+    trace?.('inMessage', !!message, message || target);
+    if (!message) return null;
+    const panel = message.closest(adapter.selectors.sidePanel);
+    trace?.('outsidePanel', !panel, panel || message);
+    if (panel) return null;
     const role = message.getAttribute('data-message-author-role') || message.getAttribute('data-chatgpt-search-unit-key')?.match(/:(user|assistant)$/)?.[1];
+    trace?.('assistant', role === 'assistant', message);
     if (role !== 'assistant') return null;
     const body = message.querySelector(adapter.selectors.body) || message;
+    trace?.('insideBody', target !== body && body.contains(target), body);
     let candidate = null;
     for (let node = target; node && node !== body && body.contains(node); node = node.parentElement) {
-      if (!node.matches(blocks) || !node.textContent.trim() || !canExport(node)) continue;
+      const matches = node.matches(blocks);
+      trace?.('blockComponent', matches, node);
+      if (!matches) continue;
+      const hasText = !!node.textContent.trim();
+      trace?.('blockText', hasText, node);
+      if (!hasText || !canExport(node, trace)) continue;
       const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
-      if (rect.width < 160 || rect.height < 48 || style.visibility !== 'visible') continue;
-      if (node.matches('[data-d-component="grid"],[data-d-has-border]') || !['transparent','rgba(0, 0, 0, 0)'].includes(style.backgroundColor)) candidate = node;
+      const visible = rect.width >= 160 && rect.height >= 48 && style.visibility === 'visible';
+      trace?.('blockSize', visible, node);
+      if (!visible) continue;
+      const surface = node.matches('[data-d-component="grid"],[data-d-has-border]') || !['transparent','rgba(0, 0, 0, 0)'].includes(style.backgroundColor);
+      trace?.('blockSurface', surface, node);
+      if (surface) candidate = node;
     }
     return candidate;
   }
-  function show(block) {
-    if (!enabled) return;
-    if (block === current) {clearTimeout(hideTimer); return;}
+  function inTranscript(block) {
     // A newly saved conversation can keep its local DOM marker. Copying uses
     // the hovered transcript, so pass that marker without allowing other drafts.
     const draftId = block.closest(adapter.selectors.conversation)?.getAttribute('data-chatgpt-conversation-selection-target');
     const snapshot = adapter.scan({draftId});
-    if (!snapshot.messages.some(message => message.role === 'assistant' && message.element.contains(block))) return;
+    return snapshot.messages.some(message => message.role === 'assistant' && message.element.contains(block));
+  }
+  globalThis.DualNav.blockRules = {blocks, findBlock, inTranscript, hide};
+  function show(block) {
+    if (!enabled) return;
+    if (block === current) {clearTimeout(hideTimer); return;}
+    if (!inTranscript(block)) return;
     hide(); current = block; route = adapter.getKey();
     if (!host.isConnected) document.documentElement.append(host);
     const dark = getComputedStyle(block).color.match(/[\d.]+/g)?.slice(0,3).map(Number);
@@ -558,7 +585,7 @@
     finally {copying = false; copy.removeAttribute('aria-busy');}
   },options);
   document.addEventListener('pointerover',event => {
-    if (!alive() || !enabled) return;
+    if (!alive() || !enabled || globalThis.DualNav.blockRules.picking) return;
     if (event.composedPath().includes(host)) {clearTimeout(hideTimer); return;}
     if (keyboardFocus && shadow.activeElement) return;
     const block = findBlock(event.target);

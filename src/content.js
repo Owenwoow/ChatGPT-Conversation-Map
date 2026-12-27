@@ -53,8 +53,10 @@
   const rail = $('.rail'), toc = $('.toc'), tree = $('.tree'), preview = $('.preview'), opener = $('.open');
   const foldAll = $('.fold-all');
   const bookmarkButton = $('.bookmark-toggle');
+  let inspector = null;
   function dispose() {
     if(disposed)return;
+    inspector?.destroy();
     disposed=true;lifecycle.abort();domObserver?.disconnect();themeObserver?.disconnect();layoutObserver.disconnect();
     clearInterval(routeInterval);clearTimeout(timer);clearTimeout(closeTimer);clearTimeout(previewHideTimer);clearTimeout(immersiveTimer);clearTimeout(notify.timer);
     cancelAnimationFrame(frame);cancelAnimationFrame(layoutFrame);cancelNavigation();
@@ -655,6 +657,7 @@
   function scheduleLayout(){if(contextAlive()&&!layoutFrame)layoutFrame=requestAnimationFrame(()=>{layoutFrame=0;if(contextAlive()){position();checkQuestionAlignment();}});}
   function theme() {
     const dark=document.documentElement.classList.contains('dark') || document.documentElement.dataset.theme==='dark' || getComputedStyle(document.documentElement).colorScheme==='dark';
+    inspector?.theme(dark);
     host.style.setProperty('--dn-bg',dark?'#212121':'#fff');
     host.style.setProperty('--dn-text',dark?'#929292':'#828282');
     host.style.setProperty('--dn-strong',dark?'#ececec':'#252525');
@@ -700,6 +703,7 @@
   }
   function refresh() {
     if(!contextAlive())return;
+    inspector?.checkRoute();
     clearTimeout(timer);timer=0;
     if(explicitNavigation || (currentKey&&!adapter.isDraftKey(currentKey)&&adapter.getKey()!==currentKey))pendingDraftId=null;
     snapshot=adapter.scan({draftId:pendingDraftId,allowDraft:!!currentKey&&adapter.isDraftKey(currentKey)&&!explicitNavigation});
@@ -754,6 +758,7 @@
     wasStreaming=snapshot.streaming;
     if(active)active=turns.find(t=>t.id===active.id)||null;
     theme();updateActive();
+    inspector?.invalidate();
   }
   function scheduleScan(){if(contextAlive()&&!timer)timer=setTimeout(refresh,180);}
   function resumePage() {
@@ -829,6 +834,7 @@
   window.addEventListener('wheel',cancelNavigation,{passive:true,signal:lifecycle.signal});
   window.addEventListener('touchstart',cancelNavigation,{passive:true,signal:lifecycle.signal});
   window.addEventListener('keydown',e=>{
+    if(inspector?.handleKey(e))return;
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&adapter.isComposer(e.target)){draftSendAt=Date.now();explicitNavigation=false;noteSend(e.target);}
     if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))cancelNavigation();
     if(e.key==='Escape'){
@@ -840,6 +846,7 @@
     }
   },{capture:true,signal:lifecycle.signal});
   window.addEventListener('click',e=>{
+    if(inspector?.picking)return;
     if (settings.newChatTab && settingsReady && e.isTrusted && e.button === 0 && e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey &&
         extensionRuntime && contextAlive() && adapter.isNewChatControl(e.target)) {
       e.preventDefault();
@@ -908,6 +915,15 @@
   let settingsReady=!hasStorage();
   function applySettings(values) {
     for(const key of Object.keys(values))settings[key]=readSetting(key,values[key]);
+    if('developerMode' in values) {
+      if(settings.developerMode && !inspector) {
+        inspector=DualNav.createInspector(()=>({snapshot,turns,active,settings,outlineVisible:!toc.hidden}));
+        theme();
+      } else if(!settings.developerMode && inspector) {
+        inspector.destroy();
+        inspector=null;
+      }
+    }
     if('collapseAnalysis' in values)syncAnalysisSetting(settings.collapseAnalysis);
     if(!settings.immersiveMode)cancelImmersive();
     if('hoverPreview' in values && !settings.hoverPreview && !preview.matches(':focus-within') &&

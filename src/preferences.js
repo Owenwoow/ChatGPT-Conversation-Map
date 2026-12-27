@@ -5,7 +5,8 @@
     leftEnabled: true, hoverPreview: true, bookmarksEnabled: true,
     rightEnabled: true, outlineWidth: 'auto', autoExpand: true, autoCollapse: false,
     immersiveMode: false, collapseAnalysis: true, newChatTab: true,
-    blockCopyEnabled: true, blockCopyFormat: 'html', cleanOutboundLinks: true
+    blockCopyEnabled: true, blockCopyFormat: 'html', cleanOutboundLinks: true,
+    developerMode: false
   });
   const choices = {
     quoteReturnStyle: ['link', 'excerpt'],

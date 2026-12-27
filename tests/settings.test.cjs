@@ -87,6 +87,7 @@ test('读取期间禁用控件，读取后恢复已有设置并为无效数据�
   assert.equal(page.input('autoCollapse').checked, true);
   assert.equal(page.input('immersiveMode').checked, true);
   assert.equal(page.input('blockCopyEnabled').checked, true);
+  assert.equal(page.input('developerMode').checked, false);
   assert.equal(page.input('blockCopyFormat').value, 'html');
   assert.equal(page.input('outlineWidth').value, 'auto');
   assert.equal(page.input('leftEnabled').disabled, false);
@@ -100,7 +101,9 @@ test('修改开关和宽度时保存对应字段并给出本地化反馈', async
   await page.input('leftEnabled').listeners.change();
   page.input('outlineWidth').value = 'narrow';
   await page.input('outlineWidth').listeners.change();
-  assert.deepEqual(page.writes, [{leftEnabled: false}, {outlineWidth: 'narrow'}]);
+  page.input('developerMode').checked = true;
+  await page.input('developerMode').listeners.change();
+  assert.deepEqual(page.writes, [{leftEnabled: false}, {outlineWidth: 'narrow'}, {developerMode: true}]);
   assert.equal(page.status.dataset.state, 'saved');
   assert.match(page.status.textContent, /已保存/);
 });

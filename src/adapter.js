@@ -90,16 +90,29 @@
       !response.querySelector(':scope > h1') && !!response.querySelector(':scope > h2');
   }
 
+  // Keep the inspector on exactly the same path as the production filter.
+  function acceptsHeading(element, trace) {
+    const excluded = element.closest(SELECTORS.outlineExcluded);
+    trace?.('outlineExcluded', !excluded, excluded || element);
+    if (excluded) return false;
+    // Cards and chapters reuse the same heading tags in rich responses.
+    const response = element.closest(SELECTORS.richResponse);
+    if (response) {
+      const direct = element.parentElement === response;
+      trace?.('richResponseDirectChild', direct, response);
+      if (direct) return true;
+      const cover = isRichCoverHeading(element, response);
+      trace?.('isRichCoverHeading', cover, element);
+      return cover;
+    }
+    const legacy = element.closest(SELECTORS.legacyOutlineExcluded);
+    trace?.('legacyOutlineExcluded', !legacy, legacy || element);
+    return !legacy;
+  }
+
   function headingRecords(body, messageId) {
     return Array.from(body.querySelectorAll(headingTags))
-      .filter(element => {
-        if (element.closest(SELECTORS.outlineExcluded)) return false;
-        // Rich responses render chapter headings directly in the response.
-        // Cards, grids and other components reuse the same heading tags inside it.
-        const richResponse = element.closest(SELECTORS.richResponse);
-        if (richResponse) return element.parentElement === richResponse || isRichCoverHeading(element, richResponse);
-        return !element.closest(SELECTORS.legacyOutlineExcluded);
-      })
+      .filter(element => acceptsHeading(element))
       .map((element, index) => ({
         id: `${messageId}:heading:${index}`,
         level: Number(element.tagName.slice(1)),
@@ -206,7 +219,7 @@
     if(open)return {open:true,button:open};
     return buttons.some(button=>button.getAttribute('aria-expanded')==='false')?{open:false,button:null}:null;
   }
-  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS };
+  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
   // Direct aliases keep consumers independent of the adapter's internal organization.
   ns.scan = scan;
   ns.getScrollRoot = getScrollRoot;
