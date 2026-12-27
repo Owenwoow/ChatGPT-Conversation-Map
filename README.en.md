@@ -66,7 +66,7 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
 | Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
-| Prompt library | On | Show the prompt button and enable Alt + P. Turning this off keeps saved prompts. |
+| Prompt library | On | Press Alt + P to open or close the library. Turning this off keeps saved prompts. |
 | Developer mode | Off | Inspect headings and blocks and preview a local diagnostic report. |
 
 The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. The return link uses the chat page’s language (Chinese or English). Other on-page navigation labels are in Chinese.
@@ -75,7 +75,9 @@ The **settings page follows the browser's interface language**: Chinese uses Sim
 
 ### Reuse prompts
 
-Press **Alt + P** or click **提示词** to the left of the composer. The button stays outside the composer and becomes a small icon beside or above it when space is tight. Typing stays in the panel until you insert a prompt or close it. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
+Press **Alt + P** to open the library and start typing to search. Typing stays in the panel until you insert a prompt or close it. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
+
+The panel opens horizontally centered on the composer. Drag the title bar to move it or any edge or corner to resize it. The extension remembers the layout on this device. Double-click the title bar or click the reset button to restore the default layout.
 
 Search titles and bodies with space-separated keywords. Click a result or use **↑ / ↓** and **Enter** in the search box. Insertion uses the original cursor position or replaces selected text. If the composer was unfocused, the prompt goes at the end. Line breaks and placeholders stay literal. The extension never sends the message. Use **Ctrl + Enter** in search to copy just the body and **Esc** to close. Save unfinished edits before reloading or disabling the feature.
 
@@ -118,7 +120,7 @@ The extension generates the report locally. **Your notes are included verbatim.*
 | Data or permission | Purpose and storage |
 | --- | --- |
 | `https://chatgpt.com/*` | The extension runs only on this site and reads loaded questions, answers, and headings to build navigation. |
-| `storage` | Saves settings, bookmarks and prompts locally. Bookmarks contain only conversation and turn identifiers. |
+| `storage` | Saves settings, panel layout, bookmarks and prompts locally. Bookmarks contain only conversation and turn identifiers. |
 | Prompt library | Only prompts you save are stored. All ChatGPT accounts in the same browser profile share the library. It does not sync across devices. Inserting text places it in the ChatGPT page's composer. |
 | Chat text, headings, and turn history | Kept only in the current tab's memory and discarded on reload. |
 

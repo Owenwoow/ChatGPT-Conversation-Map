@@ -2,12 +2,19 @@
   'use strict';
   // Register before page shortcuts. A closed shadow root retargets keystrokes
   // to a div, which the site's type-to-focus handler can mistake for the page.
-  let activePanel = null;
+  let activePanel = null, openShortcut = null;
+  function shortcut(event) {
+    return event.code === 'KeyP' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+      !event.isComposing && !event.defaultPrevented && event.isTrusted;
+  }
   for (const type of ['keydown','keypress','keyup','beforeinput','paste','copy','cut','compositionstart','compositionupdate','compositionend']) {
-    window.addEventListener(type, event => activePanel?.(event), true);
+    window.addEventListener(type, event => {
+      if (activePanel) activePanel(event);
+      else if (type === 'keydown' && shortcut(event)) openShortcut?.(event);
+    }, true);
   }
   const icons = {
-    library: 'M5 4h12a2 2 0 0 1 2 2v15l-7-4-7 4V4ZM9 9h6M9 12h4',
+    reset: 'M3 5v6h6M3 11a9 9 0 1 1 2 7',
     add: 'M5 12h14M12 5v14',
     close: 'm6 6 12 12M6 18 18 6',
     search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0Zm-2 5 6 6',
@@ -26,26 +33,31 @@
     button:hover{background:var(--soft)}button:disabled{opacity:.5;cursor:default}
     button:focus-visible{outline:2px solid var(--muted);outline-offset:-2px}
     svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
-    .surface{position:fixed;pointer-events:auto;border:1px solid var(--dn-line);background:var(--dn-bg);box-shadow:0 2px 7px #0000000a}
-    #launch{height:34px;padding:0 12px;border-radius:18px;font-size:12px;color:var(--muted)}
-    #launch.compact{width:34px;padding:0}#launch.compact span{display:none}
-    #launch:hover,#launch[aria-expanded=true]{background:var(--soft);color:var(--dn-strong)}
     #panel::backdrop{background:transparent;pointer-events:auto}
-    #panel{inset:auto;margin:0;padding:0;color:inherit;width:min(430px,calc(100vw - 24px));max-height:min(490px,calc(100vh - 24px));overflow:auto;overscroll-behavior:contain;
+    #panel{position:fixed;pointer-events:auto;border:1px solid var(--dn-line);background:var(--dn-bg);container-type:inline-size;
+      inset:auto;margin:0;padding:0;color:inherit;max-width:calc(100vw - 24px);overflow:hidden;overscroll-behavior:contain;
       display:flex;flex-direction:column;border-radius:19px;box-shadow:0 12px 42px #0002,0 2px 8px #00000008}
-    header{padding:13px 12px 12px 18px}header strong{font-size:15px}
+    header{padding:13px 12px 12px 16px;cursor:grab;user-select:none;touch-action:none;flex:none;white-space:nowrap}
+    header:active{cursor:grabbing}header strong{font-size:15px}
+    header:before{content:"";width:10px;height:16px;background:radial-gradient(circle,currentColor 1px,transparent 1.5px) 0 0/5px 5px;opacity:.4}
+    [data-edge]{position:absolute;touch-action:none;user-select:none}
+    [data-edge="n"],[data-edge="s"]{inset-inline:18px;height:6px}
+    [data-edge="e"],[data-edge="w"]{inset-block:18px;width:6px}
+    [data-edge^="n"]{top:0}[data-edge^="s"]{bottom:0}[data-edge$="w"]{left:0}[data-edge$="e"]{right:0}
+    [data-edge="se"]:after{content:"";position:absolute;right:5px;bottom:5px;width:12px;height:12px;color:var(--muted);
+      background:linear-gradient(135deg,transparent 39%,currentColor 40% 47%,transparent 48% 62%,currentColor 63% 70%,transparent 71%)}
     .grow{flex:1;min-width:0}small,.subtle,#hint,#feedback{color:var(--muted);font-size:12px}
     .primary{background:var(--dn-strong);color:var(--dn-bg);border-radius:18px;padding:0 14px}
     .primary:hover{background:var(--dn-strong);opacity:.87}.primary svg{width:15px}
     .tool{width:30px;height:30px;padding:0;color:var(--muted);flex:none}
     .tool:hover{color:var(--dn-strong);background:color-mix(in srgb,var(--dn-strong) 10%,transparent)}
     .tool[aria-pressed=true]{color:var(--dn-bookmark)}.tool[aria-pressed=true] svg{fill:currentColor}
-    #browse{display:flex;flex-direction:column;min-height:0}
+    #browse,#editor{display:flex;flex-direction:column;min-height:0;flex:1 1 auto}
     #find,input,textarea{border:1px solid var(--dn-line);border-radius:11px;padding:8px 11px;outline:0}
     #find{margin:0 15px;background:var(--dn-hover);color:var(--muted);gap:9px}
     #search{border:0;padding:0;background:none;flex:1;color:var(--dn-strong)}
     #find:focus-within,#editor :is(input,textarea):focus{border-color:var(--muted)}
-    #results{padding:8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:66px}
+    #results{flex:1 1 auto;padding:8px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0}
     .item{border-radius:12px;padding:3px 6px;display:flex;gap:2px;align-items:center}
     .item.active,.item:hover,.item:focus-within{background:var(--soft)}
     .choose{flex:1;text-align:left;justify-content:flex-start;padding:6px 4px;height:auto;gap:10px}
@@ -54,20 +66,22 @@
     .insert{font-size:12px;color:var(--muted);visibility:hidden}
     .item:is(.active,:hover,:focus-within) .insert{visibility:visible}
     #empty{text-align:center;padding:30px 12px;color:var(--muted)}#empty strong{display:block;margin-bottom:5px;color:var(--dn-strong);font-size:14px}
-    #hint,#feedback{padding:10px 16px;border-top:1px solid var(--dn-line)}
+    #hint,#feedback{padding:10px 24px 10px 16px;border-top:1px solid var(--dn-line);flex:none}
     #hint{display:flex;justify-content:space-between;gap:5px;flex-wrap:wrap}
     .sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-    #editor{padding:0 17px 15px}#editor label{font-weight:500;margin-bottom:6px}
+    #editor{padding:0 21px 15px 17px;overflow:auto;scrollbar-width:thin}#editor label{font-weight:500;margin-bottom:6px}
     #editor input,textarea{display:block;width:100%;margin-bottom:12px}
-    textarea{resize:vertical;min-height:90px;height:clamp(115px,24vh,206px);line-height:1.6;scrollbar-width:thin}
+    #editor input{flex:none}
+    textarea{resize:none;flex:1 1 auto;min-height:90px;height:clamp(115px,24vh,206px);line-height:1.6;scrollbar-width:thin}
     #feedback{text-align:center;overflow-wrap:anywhere}
     #feedback.error,.danger{color:var(--danger)}
-    @media(max-width:390px){.insert{display:none}#draft{padding:0 5px}header{gap:3px!important}.item{padding-inline:0}}
+    @container(max-width:390px){.insert,#count{display:none}#draft{padding:0 5px}header.line{gap:3px}.item{padding-inline:0}}
+    @container(max-width:330px){header:before,#new svg{display:none}#new{padding:0 9px}#hint{font-size:11px}}
   </style>
-  <button class="surface" id="launch" title="提示词快捷库 (Alt + P)" aria-label="提示词快捷库" aria-haspopup="dialog" aria-controls="panel" aria-expanded="false" aria-keyshortcuts="Alt+P" hidden>${icon('library')}<span>提示词</span></button>
-  <dialog id="panel" class="surface" aria-labelledby="heading" hidden>
-    <header class="line">
+  <dialog id="panel" aria-labelledby="heading" aria-keyshortcuts="Alt+P" hidden>
+    <header class="line" title="按住拖动，双击恢复默认位置和大小">
       <strong id="heading">提示词库</strong><small id="count"></small><span class="grow"></span>
+      <button id="reset" class="tool" aria-label="恢复默认位置和大小" title="恢复默认位置和大小" hidden>${icon('reset')}</button>
       <button id="draft" class="subtle" title="使用当前对话输入框中的文字新建提示词">从草稿新建</button>
       <button id="new" class="primary">${icon('add')}新增</button>
       <button id="close" class="tool" aria-label="收起提示词库" title="收起 (Esc)">${icon('close')}</button>
@@ -90,9 +104,10 @@
       </div>
     </div>
     <div id="feedback" role="status" hidden></div>
+    ${['n','e','s','w','nw','ne','sw','se'].map(edge => `<span data-edge="${edge}" title="拖动调整大小" style="cursor:${edge}-resize;${edge.length === 2 ? 'width:18px;height:18px' : ''}"></span>`).join('')}
   </dialog>`;
 
-  globalThis.DualNav.createPromptLibrary = ({shadow, readLocal, scheduleLayout, contextAlive}) => {
+  globalThis.DualNav.createPromptLibrary = ({shadow, readLocal, scheduleLayout, contextAlive, allowShortcut}) => {
     const {adapter, prompts} = globalThis.DualNav;
     const host = document.createElement('div');
     host.id = 'dual-nav-prompts';
@@ -101,7 +116,7 @@
     root.innerHTML = template;
     shadow.append(host);
     const $ = id => root.getElementById(id);
-    const launch = $('launch'), panel = $('panel'), search = $('search'), results = $('results');
+    const panel = $('panel'), search = $('search'), results = $('results');
     const title = $('title'), body = $('body'), feedback = $('feedback');
     const lifecycle = new AbortController();
     const resize = new ResizeObserver(scheduleLayout);
@@ -109,7 +124,6 @@
     let items = {}, visible = [], index = 0, loading = false, revision = 0, busy = false;
     let original = null, confirming = false, feedbackTimer = 0;
     const editing = () => !$('editor').hidden;
-    const canOpen = () => (main?.isConnected || anchor?.isConnected) && route === adapter.getKey();
 
     function message(text = '', error = false) {
       clearTimeout(feedbackTimer);
@@ -124,52 +138,124 @@
       if (route !== snapshot.key) close(false);
       route = snapshot.key;
       main = snapshot.main;
-      const next = adapter.findComposer(main)?.anchor || null;
-      if (anchor !== next) {
-        resize.disconnect();
-        anchor = next;
-        if (anchor) resize.observe(anchor);
+      if (!panel.hidden) trackComposer(adapter.findComposer(main));
+    }
+
+    function trackComposer(composer) {
+      const next = composer?.anchor || null;
+      if (anchor === next) return;
+      if (anchor) resize.unobserve(anchor);
+      anchor = next;
+      if (anchor) resize.observe(anchor);
+    }
+
+    const layoutKey = 'dualNavPromptLayout';
+    const margin = 12, minWidth = 320, minHeight = 210, autoMaxHeight = 490;
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    let layout = null, drag = null;
+
+    // Only geometry is shared across reloads, never the query or editor text.
+    chrome.storage.local.get(layoutKey).then(data => {
+      const value = data[layoutKey];
+      if (layout || drag || lifecycle.signal.aborted || !value) return;
+      if (![value.x, value.y].every(Number.isFinite) ||
+          ![value.width, value.height].every(n => n == null || Number.isFinite(n))) return;
+      layout = value;
+      position();
+    }).catch(() => { /* Auto placement remains available. */ });
+
+    async function saveLayout() {
+      if (!contextAlive()) return;
+      try {
+        if (layout) await chrome.storage.local.set({[layoutKey]:layout});
+        else await chrome.storage.local.remove(layoutKey);
+      } catch {
+        if (contextAlive()) message('浮窗布局仅在当前页面生效。');
       }
     }
 
     function position() {
-      // Use the composer only as a reference. Both controls stay in our
-      // shadow root so the page keeps its own grid, wrapping and hit targets.
-      const rect = anchor?.isConnected && anchor.getBoundingClientRect();
-      const visible = rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight;
-      launch.hidden = !visible;
-      let x = (innerWidth - 430) / 2, top = innerHeight, bottom = innerHeight;
-      if (visible) {
-        const area = anchor.closest('[data-codex-composer-root]') || main;
-        const room = rect.left - Math.max(0, area?.getBoundingClientRect().left || 0);
-        launch.classList.toggle('compact', room < 110);
-        const width = launch.offsetWidth, height = launch.offsetHeight;
-        const beside = room >= width + 20;
-        x = beside ? rect.left - width - 12 : rect.left;
-        x = Math.max(8, Math.min(x, innerWidth - width - 8));
-        let y = rect.bottom - Math.min(46, (rect.height + height) / 2);
-        if (!beside) {
-          // Never clamp a narrow layout's floating icon onto the editor.
-          y = rect.top >= height + 18 ? rect.top - height - 10 : rect.bottom + 10;
-          launch.hidden = y + height > innerHeight - 8;
-        }
-        y = Math.max(8, Math.min(y, innerHeight - height - 8));
-        launch.style.left = `${x}px`;
-        launch.style.top = `${y}px`;
-        top = launch.hidden ? rect.top : Math.min(y, rect.top);
-        bottom = launch.hidden ? rect.bottom : Math.max(y + height, rect.bottom);
-      }
       if (panel.hidden) return;
-      panel.style.left = `${Math.max(12, Math.min(x, innerWidth - panel.offsetWidth - 12))}px`;
-      // A new chat can have a centered composer. Use the larger free area
-      // and scroll inside the dialog instead of covering the draft.
-      const above = top - 22, below = innerHeight - bottom - 22;
-      const openBelow = below > above && above < 490;
-      const height = Math.min(490, innerHeight - 24, Math.max(180, above, below));
+      const w = innerWidth - margin * 2, h = innerHeight - margin * 2;
+      const width = clamp(layout?.width ?? 430, minWidth, w);
+      // Moving the panel keeps its automatic height limit until a resize.
+      const auto = layout?.height == null;
+      const rect = auto && anchor?.isConnected && anchor.getBoundingClientRect();
+      const visible = rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight;
+      const above = visible ? rect.top - margin - 10 : h;
+      const below = visible ? innerHeight - rect.bottom - margin - 10 : 0;
+      const height = auto ? Math.min(autoMaxHeight, h, Math.max(180, above, below)) : h;
+      panel.style.width = `${width}px`;
       panel.style.maxHeight = `${height}px`;
-      panel.style.top = openBelow ? `${Math.min(bottom + 10, innerHeight - height - 12)}px` : 'auto';
-      panel.style.bottom = openBelow ? 'auto' : `${Math.max(12, Math.min(innerHeight - top + 10, innerHeight - height - 12))}px`;
+      panel.style.height = auto ? 'auto' : `${clamp(layout.height, minHeight, h)}px`;
+      $('reset').hidden = !layout;
+      if (layout) {
+        // Clamp the rendered rectangle, not the saved one, when zooming or
+        // shrinking the browser. Restore its original dimensions on return.
+        panel.style.bottom = 'auto';
+        panel.style.left = `${clamp(layout.x, margin, innerWidth - width - margin)}px`;
+        panel.style.top = `${clamp(layout.y, margin, innerHeight - panel.offsetHeight - margin)}px`;
+        return;
+      }
+
+      const center = visible ? (rect.left + rect.right) / 2 : innerWidth / 2;
+      const openBelow = below > above && above < autoMaxHeight;
+      panel.style.left = `${clamp(center - width / 2, margin, innerWidth - width - margin)}px`;
+      panel.style.top = openBelow ? `${Math.min(rect.bottom + 10, innerHeight - height - margin)}px` : 'auto';
+      panel.style.bottom = openBelow ? 'auto' : `${clamp(innerHeight - above - margin, margin, innerHeight - height - margin)}px`;
     }
+
+    const header = panel.querySelector('header');
+    panel.addEventListener('pointerdown', event => {
+      if (drag || event.button !== 0 || !event.isPrimary || event.target.closest('button')) return;
+      const handle = event.target.closest('header,[data-edge]');
+      if (!handle) return;
+      event.preventDefault(); // Keep focus and selection in the current field.
+      handle.setPointerCapture(event.pointerId);
+      drag = {id:event.pointerId, edge:handle.dataset.edge, rect:panel.getBoundingClientRect(),
+        x:event.clientX, y:event.clientY, original:layout};
+    });
+    panel.addEventListener('pointermove', event => {
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+      const {rect, edge, original} = drag;
+      if (layout === original && Math.abs(dx) + Math.abs(dy) < 3) return;
+      if (!edge) {
+        layout = {...original, x:rect.left + dx, y:rect.top + dy};
+      } else {
+        let {left, top, right, bottom} = rect;
+        if (edge.includes('w')) left = clamp(left + dx, margin, right - minWidth);
+        if (edge.includes('e')) right = clamp(right + dx, left + minWidth, innerWidth - margin);
+        if (edge.includes('n')) top = clamp(top + dy, margin, bottom - minHeight);
+        if (edge.includes('s')) bottom = clamp(bottom + dy, top + minHeight, innerHeight - margin);
+        layout = {x:left, y:top, width:right - left, height:bottom - top};
+      }
+      position();
+    });
+    function finishDrag(event) {
+      if (!drag || drag.id !== event.pointerId) return;
+      const {original} = drag;
+      drag = null;
+      if (event.type === 'pointercancel') {
+        layout = original;
+        position();
+      } else if (layout !== original) {
+        const {left, top} = panel.getBoundingClientRect();
+        layout = {...layout, x:left, y:top};
+        saveLayout();
+      }
+    }
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) panel.addEventListener(type, finishDrag);
+    function resetLayout() {
+      layout = null;
+      position();
+      saveLayout();
+    }
+    header.ondblclick = event => {if (!event.target.closest('button')) resetLayout();};
+    $('reset').onclick = () => {
+      resetLayout();
+      (editing() ? body : search).focus({preventScroll:true});
+    };
 
     function currentEditor() {
       return route === adapter.getKey() ? adapter.findComposer(main)?.editor : null;
@@ -250,11 +336,18 @@
       }
     }
 
-    function open() {
-      if (!contextAlive() || !canOpen()) return;
+    openShortcut = event => {
+      if (!contextAlive() || route !== adapter.getKey() || !allowShortcut(event) ||
+          event.target.closest?.(adapter.selectors.sidePanel)) return;
+      const composer = adapter.findComposer(main);
+      if (!main?.isConnected && !composer) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (event.repeat) return;
       previous = document.activeElement;
-      saved = prompts.capture(currentEditor());
-      launch.setAttribute('aria-expanded', 'true');
+      saved = prompts.capture(composer?.editor);
+      trackComposer(composer);
+      resize.observe(panel);
       panel.hidden = false;
       activePanel = capturePanelEvent;
       // Browser-enforced focus containment also covers delayed autofocus
@@ -265,14 +358,19 @@
       render();
       load();
       (editing() ? body : search).focus({preventScroll:true});
-    }
+    };
 
     function close(restoreFocus) {
       if (panel.hidden) return;
       activePanel = null;
+      if (drag) {
+        layout = drag.original;
+        drag = null;
+      }
+      resize.disconnect();
+      anchor = null;
       panel.close();
       panel.hidden = true;
-      launch.setAttribute('aria-expanded', 'false');
       revision++;
       items = {};
       visible = [];
@@ -389,9 +487,6 @@
       message('无法插入当前输入框，请复制正文后手动粘贴。', true);
     }
 
-    // Keep the original caret until open() captures it.
-    launch.onmousedown = event => event.preventDefault();
-    launch.onclick = event => {if (event.isTrusted) panel.hidden ? open() : close(true);};
     $('close').onclick = () => close(true);
     $('new').onclick = () => edit(null);
     $('draft').onclick = () => {
@@ -405,10 +500,6 @@
     $('cancel').onclick = () => confirming ? confirmDelete(false) : browse();
     body.oninput = updateLength;
     search.oninput = () => {message(); render();};
-    function shortcut(event) {
-      return event.code === 'KeyP' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
-        !event.isComposing && !event.defaultPrevented && event.isTrusted;
-    }
     function capturePanelEvent(event) {
       if (!panel.open || !event.composedPath().includes(host)) return;
       // Keep the browser's native text, clipboard and IME actions. Only our
@@ -455,23 +546,14 @@
     });
 
     return {
-      sync, position,
-      handleKey(event) {
-        if (shortcut(event) && canOpen() && !event.target.closest?.(adapter.selectors.sidePanel)) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          if (!event.repeat) panel.hidden ? open() : close(true);
-          return true;
-        }
-        return event.composedPath().includes(host);
-      },
+      sync, position, layoutKey,
       storageChanged() {
         if (!panel.hidden && !busy) load();
       },
       destroy() {
+        openShortcut = null;
         close(true);
         lifecycle.abort();
-        resize.disconnect();
         clearTimeout(feedbackTimer);
         host.remove();
       }

@@ -845,7 +845,6 @@
   window.addEventListener('touchstart',cancelNavigation,{passive:true,signal:lifecycle.signal});
   window.addEventListener('keydown',e=>{
     if(inspector?.handleKey(e))return;
-    if(!inspector?.picking && promptLibrary?.handleKey(e))return;
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&adapter.isComposer(e.target)){draftSendAt=Date.now();explicitNavigation=false;noteSend(e.target);}
     if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))cancelNavigation();
     if(e.key==='Escape'){
@@ -928,7 +927,10 @@
     for(const key of Object.keys(values))settings[key]=readSetting(key,values[key]);
     if('promptLibraryEnabled' in values) {
       if(settings.promptLibraryEnabled && !promptLibrary && hasStorage()) {
-        promptLibrary=DualNav.createPromptLibrary?.({shadow,readLocal,scheduleLayout,contextAlive});
+        promptLibrary=DualNav.createPromptLibrary?.({
+          shadow,readLocal,scheduleLayout,contextAlive,
+          allowShortcut:event=>!inspector?.picking && !inspector?.handleKey(event)
+        });
         if(snapshot)promptLibrary?.sync(snapshot);
       } else if(!settings.promptLibraryEnabled && promptLibrary) {
         promptLibrary.destroy();
@@ -970,6 +972,7 @@
       chrome.storage.onChanged.addListener((changes,area)=>{
         if(!contextAlive() || area!=='local')return;
         const keys=Object.keys(changes);
+        if(keys.length===1 && keys[0]===promptLibrary?.layoutKey)return;
         if(DualNav.prompts && keys.some(key=>key.startsWith(DualNav.prompts.prefix))) {
           promptLibrary?.storageChanged();
           if(keys.every(key=>key.startsWith(DualNav.prompts.prefix)))return;

@@ -49,6 +49,7 @@ module.exports = async function promptsScenario(browser) {
       // To the page, the target inside a shadow root looks like an ordinary div.
       // Reproduce type-to-focus handlers registered before document_idle.
       window.addEventListener('keydown', event => {
+        if (event.altKey && event.code === 'KeyP') event.preventDefault();
         if (event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey &&
             !event.target.matches('input,textarea,[contenteditable]')) {
           document.querySelector('.composer :is(textarea,[contenteditable])')?.focus();
@@ -63,7 +64,10 @@ module.exports = async function promptsScenario(browser) {
     const rows = ui.locator('.item');
     const button = name => ui.getByRole('button',{name,exact:true});
     const body = '第一行 <b>示例</b>\n\n  第二行 {{变量}}';
-    await expect(el('launch')).toBeVisible();
+    await expect(ui).toHaveCount(1);
+    await expect(el('launch')).toHaveCount(0);
+    await page.keyboard.press('Alt+b');
+    await expect(el('panel')).toBeHidden();
     await editor.focus();
     await editor.evaluate(node => node.setSelectionRange(1,3));
     await page.keyboard.press('Alt+p');
@@ -73,7 +77,7 @@ module.exports = async function promptsScenario(browser) {
     await editor.evaluate(node=>node.focus());
     await expect(el('search')).toBeFocused();
     await page.keyboard.press('Escape');
-    await el('launch').click();
+    await page.keyboard.press('Alt+p');
     await expect(el('search')).toBeFocused();
     await el('new').click();
     await expect(el('save')).toBeDisabled();
@@ -126,7 +130,7 @@ module.exports = async function promptsScenario(browser) {
     await expect(editor).toBeFocused();
     expect(await editor.evaluate(node => DualNav.prompts.draftText(node))).toBe('前'+body+'后');
     await expect(editor.locator('b')).toHaveCount(0);
-    await el('launch').click();
+    await page.keyboard.press('Alt+p');
     await el('draft').click();
     await expect(el('body')).toHaveValue('前'+body+'后');
     await el('cancel').click();
@@ -134,7 +138,8 @@ module.exports = async function promptsScenario(browser) {
     await el('body').fill('请再举一个例子');
     await el('body').press('Escape');
     await expect(el('panel')).toBeHidden();
-    await el('launch').click();
+    await page.keyboard.press('Alt+p');
+    await expect(el('body')).toBeFocused();
     await expect(el('body')).toHaveValue('请再举一个例子');
     await el('save').click();
     await expect(rows.last()).toContainText('请再举一个例子');
@@ -166,7 +171,6 @@ module.exports = async function promptsScenario(browser) {
         </div></div>`;
     });
     const toolbar = page.locator('[data-composer-footer-responsive]');
-    const trigger = el('launch');
     const modern = toolbar.getByRole('textbox');
     const layout = () => toolbar.evaluate(node=>{
       const range = document.createRange();
@@ -182,19 +186,10 @@ module.exports = async function promptsScenario(browser) {
     const multi = await layout();
     expect(multi.lines.length).toBeGreaterThan(1);
     await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:true}));
-    await expect(trigger).toBeVisible();
+    await expect(ui).toHaveCount(1);
+    await expect(el('panel')).toBeHidden();
     expect(await layout()).toEqual(multi);
     const composer = page.locator('[data-composer-body]');
-    const outside = async (element, side) => {
-      const a = await element.boundingBox(), b = await composer.boundingBox();
-      if (!a || !b) return false;
-      return side === 'left' ? a.x + a.width < b.x : a.y + a.height < b.y;
-    };
-    await expect.poll(()=>outside(trigger,'left')).toBe(true);
-    await page.setViewportSize({width:700,height:900});
-    await expect.poll(()=>outside(trigger,'above')).toBe(true);
-    await expect(trigger.locator('span')).toBeHidden();
-    await page.setViewportSize({width:1440,height:900});
     await modern.evaluate(node=>{node.firstChild.textContent='前后';});
     await expect.poll(layout).toEqual(single);
     expect(await modern.evaluate(node=>DualNav.adapter.findComposer(null)?.editor === node)).toBe(true);
@@ -203,9 +198,48 @@ module.exports = async function promptsScenario(browser) {
       node.focus();
       getSelection().collapse(node.firstChild.firstChild,1);
     });
-    await trigger.click();
+    await page.keyboard.press('Alt+p');
     await expect(el('search')).toBeFocused();
-    expect(await outside(el('panel'),'above')).toBe(true);
+    await expect(rows).toHaveCount(1);
+    const panelBox = () => el('panel').boundingBox();
+    const initial = await panelBox(), chat = await composer.boundingBox();
+    expect(initial.x + initial.width / 2).toBeCloseTo(chat.x + chat.width / 2, 0);
+    expect(initial.y + initial.height).toBeLessThan(chat.y);
+    const drag = async (handle, dx, dy) => {
+      const box = await handle.boundingBox();
+      const x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x,y);
+      await page.mouse.down();
+      await page.mouse.move(x+dx,y+dy,{steps:5});
+      await page.mouse.up();
+    };
+    await drag(el('heading'), -100, -180);
+    const moved = await panelBox();
+    expect(moved.x).toBeCloseTo(initial.x - 100, 0);
+    expect(moved.y).toBeCloseTo(initial.y - 180, 0);
+    await drag(ui.locator('[data-edge="se"]'), 100, 120);
+    const resized = await panelBox();
+    expect(resized.width).toBeCloseTo(initial.width + 100, 0);
+    expect(resized.height).toBeCloseTo(initial.height + 120, 0);
+    await expect(el('search')).toBeFocused();
+    expect(await layout()).toEqual(single);
+    await page.keyboard.press('Alt+p');
+    await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:false}));
+    await expect(ui).toHaveCount(0);
+    await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:true}));
+    await expect(ui).toHaveCount(1);
+    await page.keyboard.press('Alt+p');
+    await expect.poll(panelBox).toEqual(resized);
+    await page.setViewportSize({width:480,height:360});
+    await expect.poll(async () => {
+      const box = await panelBox();
+      return box.x >= 0 && box.y >= 0 && box.x + box.width <= 480 && box.y + box.height <= 360;
+    }).toBe(true);
+    await page.setViewportSize({width:1440,height:900});
+    await expect.poll(panelBox).toEqual(resized);
+    await el('heading').dblclick();
+    await expect.poll(panelBox).toEqual(initial);
+    expect(await page.evaluate(()=>window.data.dualNavPromptLayout)).toBeUndefined();
     expect(await layout()).toEqual(single);
     await page.keyboard.type('cet');
     await page.evaluate(()=>{
@@ -227,8 +261,33 @@ module.exports = async function promptsScenario(browser) {
     await page.keyboard.press('Alt+p');
     await expect(el('panel')).toBeHidden();
     await expect(modern).toBeFocused();
-    await trigger.click();
+    await page.keyboard.press('Alt+p');
     await expect(el('body')).toHaveValue('temporary');
+    const textHeight = (await el('body').boundingBox()).height;
+    await drag(ui.locator('[data-edge="n"]'), 0, -80);
+    expect((await el('body').boundingBox()).height).toBeCloseTo(textHeight + 80, 0);
+    await page.keyboard.type('!');
+    await expect(el('body')).toHaveValue('temporary!');
+    await el('reset').click();
+    await el('cancel').click();
+    // Moving a long list must not expand it or shift the header out from under the pointer.
+    await page.evaluate(() => {
+      const sample = Object.keys(data).find(key=>key.startsWith('dualNavPrompt:'));
+      const update = {};
+      for (let i=0;i<15;i++) update['dualNavPrompt:extra'+i] = {...data[sample],title:'列表 '+i};
+      return chrome.storage.local.set(update);
+    });
+    await expect(rows).toHaveCount(16);
+    const full = await panelBox();
+    await drag(el('heading'), 80, -50);
+    const shifted = await panelBox();
+    expect(shifted.height).toBe(full.height);
+    expect(shifted.y).toBeCloseTo(full.y - 50, 0);
+    await el('reset').click();
+    await page.evaluate(async () => {
+      for (let i=0;i<15;i++) await chrome.storage.local.remove('dualNavPrompt:extra'+i);
+    });
+    await expect(rows).toHaveCount(1);
     await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:false}));
     await expect(ui).toHaveCount(0);
     await expect(toolbar.locator('button')).toHaveCount(2);
@@ -253,6 +312,6 @@ module.exports = async function promptsScenario(browser) {
     await expect(page.locator('form textarea')).toHaveValue('草稿'+body);
     expect(await page.evaluate(()=>window.submits)).toBe(0);
     expect(errors).toEqual([]);
-    console.log('PASS 提示词快捷库、草稿选区、多行插入、复制、搜索、管理及开关');
+    console.log('PASS 提示词快捷库、焦点与选区、插入、复制、管理、浮窗对齐、拖动、缩放和布局恢复');
   } finally { await page.close(); }
 };
