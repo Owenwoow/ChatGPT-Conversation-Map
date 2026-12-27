@@ -1,6 +1,11 @@
 (() => {
   'use strict';
-  const {adapter, prompts} = globalThis.DualNav;
+  // Register before page shortcuts. A closed shadow root retargets keystrokes
+  // to a div, which the site's type-to-focus handler can mistake for the page.
+  let activePanel = null;
+  for (const type of ['keydown','keypress','keyup','beforeinput','paste','copy','cut','compositionstart','compositionupdate','compositionend']) {
+    window.addEventListener(type, event => activePanel?.(event), true);
+  }
   const icons = {
     library: 'M5 4h12a2 2 0 0 1 2 2v15l-7-4-7 4V4ZM9 9h6M9 12h4',
     add: 'M5 12h14M12 5v14',
@@ -25,7 +30,8 @@
     #launch{height:34px;padding:0 12px;border-radius:18px;font-size:12px;color:var(--muted)}
     #launch.compact{width:34px;padding:0}#launch.compact span{display:none}
     #launch:hover,#launch[aria-expanded=true]{background:var(--soft);color:var(--dn-strong)}
-    #panel{width:min(430px,calc(100vw - 24px));max-height:min(490px,calc(100vh - 24px));overflow:auto;overscroll-behavior:contain;
+    #panel::backdrop{background:transparent;pointer-events:auto}
+    #panel{inset:auto;margin:0;padding:0;color:inherit;width:min(430px,calc(100vw - 24px));max-height:min(490px,calc(100vh - 24px));overflow:auto;overscroll-behavior:contain;
       display:flex;flex-direction:column;border-radius:19px;box-shadow:0 12px 42px #0002,0 2px 8px #00000008}
     header{padding:13px 12px 12px 18px}header strong{font-size:15px}
     .grow{flex:1;min-width:0}small,.subtle,#hint,#feedback{color:var(--muted);font-size:12px}
@@ -59,7 +65,7 @@
     @media(max-width:390px){.insert{display:none}#draft{padding:0 5px}header{gap:3px!important}.item{padding-inline:0}}
   </style>
   <button class="surface" id="launch" title="提示词快捷库 (Alt + P)" aria-label="提示词快捷库" aria-haspopup="dialog" aria-controls="panel" aria-expanded="false" aria-keyshortcuts="Alt+P" hidden>${icon('library')}<span>提示词</span></button>
-  <section id="panel" class="surface" role="dialog" aria-labelledby="heading" hidden>
+  <dialog id="panel" class="surface" aria-labelledby="heading" hidden>
     <header class="line">
       <strong id="heading">提示词库</strong><small id="count"></small><span class="grow"></span>
       <button id="draft" class="subtle" title="使用当前对话输入框中的文字新建提示词">从草稿新建</button>
@@ -84,9 +90,10 @@
       </div>
     </div>
     <div id="feedback" role="status" hidden></div>
-  </section>`;
+  </dialog>`;
 
   globalThis.DualNav.createPromptLibrary = ({shadow, readLocal, scheduleLayout, contextAlive}) => {
+    const {adapter, prompts} = globalThis.DualNav;
     const host = document.createElement('div');
     host.id = 'dual-nav-prompts';
     // Don't expose saved prompts through the navigation host's open shadow root.
@@ -95,6 +102,12 @@
     shadow.append(host);
     const $ = id => root.getElementById(id);
     const launch = $('launch'), panel = $('panel'), search = $('search'), results = $('results');
+    const inline = launch.cloneNode(true);
+    inline.removeAttribute('id');
+    inline.removeAttribute('aria-controls');
+    inline.hidden = false;
+    inline.type = 'button';
+    inline.className = 'dual-nav-prompt-button';
     const title = $('title'), body = $('body'), feedback = $('feedback');
     const lifecycle = new AbortController();
     const resize = new ResizeObserver(scheduleLayout);
@@ -102,6 +115,7 @@
     let items = {}, visible = [], index = 0, loading = false, revision = 0, busy = false;
     let original = null, confirming = false, feedbackTimer = 0;
     const editing = () => !$('editor').hidden;
+    const canOpen = () => (main?.isConnected || anchor?.isConnected) && route === adapter.getKey();
 
     function message(text = '', error = false) {
       clearTimeout(feedbackTimer);
@@ -117,6 +131,9 @@
       route = snapshot.key;
       main = snapshot.main;
       const next = adapter.findComposer(main)?.anchor || null;
+      const add = adapter.composerAddButton(next);
+      if (!add) inline.remove();
+      else if (add.nextElementSibling !== inline) add.after(inline);
       if (anchor !== next) {
         resize.disconnect();
         anchor = next;
@@ -127,9 +144,15 @@
     function position() {
       const rect = anchor?.isConnected && anchor.getBoundingClientRect();
       const left = Math.max(0, main?.getBoundingClientRect().left || 0);
-      launch.hidden = !rect || !rect.width || !rect.height || rect.bottom < 0 || rect.top >= innerHeight;
+      const docked = rect && inline.isConnected && inline.getClientRects().length > 0;
+      launch.hidden = docked || !rect || !rect.width || !rect.height || rect.bottom < 0 || rect.top >= innerHeight;
       let x = (innerWidth - 430) / 2, y = innerHeight - 12;
-      if (!launch.hidden) {
+      if (docked) {
+        inline.classList.toggle('compact', rect.width < 520);
+        const button = inline.getBoundingClientRect();
+        x = button.left;
+        y = Math.min(button.top, rect.top);
+      } else if (!launch.hidden) {
         const room = rect.left - left;
         const compact = room < 110;
         launch.classList.toggle('compact', compact);
@@ -229,11 +252,16 @@
     }
 
     function open() {
-      if (!contextAlive() || !main?.isConnected || route !== adapter.getKey()) return;
+      if (!contextAlive() || !canOpen()) return;
       previous = document.activeElement;
       saved = prompts.capture(currentEditor());
       launch.setAttribute('aria-expanded', 'true');
+      inline.setAttribute('aria-expanded', 'true');
       panel.hidden = false;
+      activePanel = capturePanelEvent;
+      // Browser-enforced focus containment also covers delayed autofocus
+      // during chat hydration or a composer remount.
+      panel.showModal();
       position();
       loading = true;
       render();
@@ -243,8 +271,11 @@
 
     function close(restoreFocus) {
       if (panel.hidden) return;
+      activePanel = null;
+      panel.close();
       panel.hidden = true;
       launch.setAttribute('aria-expanded', 'false');
+      inline.setAttribute('aria-expanded', 'false');
       revision++;
       items = {};
       visible = [];
@@ -348,19 +379,29 @@
     function insert(entry) {
       if (!contextAlive()) return;
       const editor = currentEditor();
+      // Release native modality before restoring the editor selection.
+      panel.close();
       try {
         if (editor && prompts.insert(editor, saved, entry.value.body)) {
           close(false);
           return;
         }
       } catch {}
+      panel.showModal();
       search.focus({preventScroll:true});
       message('无法插入当前输入框，请复制正文后手动粘贴。', true);
     }
 
-    // Don't let the launch button take focus away from the active selection.
-    launch.onmousedown = event => event.preventDefault();
-    launch.onclick = () => panel.hidden ? open() : close(true);
+    // Leave the original caret intact and keep the composer from handling
+    // the injected control as an attachment or a form submission.
+    for (const button of [launch, inline]) {
+      button.onpointerdown = event => event.stopPropagation();
+      button.onmousedown = event => {event.stopPropagation(); event.preventDefault();};
+      button.onclick = event => {
+        event.stopPropagation();
+        if (event.isTrusted) panel.hidden ? open() : close(true);
+      };
+    }
     $('close').onclick = () => close(true);
     $('new').onclick = () => edit(null);
     $('draft').onclick = () => {
@@ -374,17 +415,28 @@
     $('cancel').onclick = () => confirming ? confirmDelete(false) : browse();
     body.oninput = updateLength;
     search.oninput = () => {message(); render();};
-    root.addEventListener('keydown', event => {
-      event.stopPropagation();
+    function shortcut(event) {
+      return event.code === 'KeyP' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
+        !event.isComposing && !event.defaultPrevented && event.isTrusted;
+    }
+    function capturePanelEvent(event) {
+      if (!panel.open || !event.composedPath().includes(host)) return;
+      // Keep the browser's native text, clipboard and IME actions. Only our
+      // own shortcuts below consume the default keystroke.
+      event.stopImmediatePropagation();
+      if (event.type !== 'keydown') return;
       if (event.isComposing || event.keyCode === 229) return;
-      if (event.key === 'Escape') {
+      if (shortcut(event)) {
+        event.preventDefault();
+        if (!event.repeat) close(true);
+      } else if (event.key === 'Escape') {
         event.preventDefault();
         if (confirming) confirmDelete(false);
         else close(true);
       } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && editing() && !confirming) {
         event.preventDefault();
         if (!event.repeat) $('save').click();
-      } else if (event.target === search && visible.length) {
+      } else if (root.activeElement === search && visible.length) {
         if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
           event.preventDefault();
           select(index + (event.key === 'ArrowUp' ? -1 : 1));
@@ -396,20 +448,26 @@
           }
         }
       }
-    });
-    for (const type of ['click','pointerdown','keyup','input','beforeinput','paste','copy','cut']) {
+    }
+    for (const type of ['click','pointerdown','input']) {
       root.addEventListener(type, event => event.stopPropagation());
     }
-    window.addEventListener('pointerdown', event => {
-      if (!panel.hidden && !event.composedPath().includes(host)) close(false);
-    }, {capture:true, signal:lifecycle.signal});
+    panel.addEventListener('cancel', event => {
+      event.preventDefault();
+      if (confirming) confirmDelete(false);
+      else close(true);
+    });
+    panel.addEventListener('click', event => {
+      if (event.target !== panel) return;
+      const rect = panel.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom) close(true);
+    });
 
     return {
       sync, position,
       handleKey(event) {
-        if (event.code === 'KeyP' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey &&
-            !event.isComposing && !event.defaultPrevented && event.isTrusted && main?.isConnected &&
-            (event.composedPath().includes(host) || !event.target.closest?.(adapter.selectors.sidePanel))) {
+        if (shortcut(event) && canOpen() && !event.target.closest?.(adapter.selectors.sidePanel)) {
           event.preventDefault();
           event.stopImmediatePropagation();
           if (!event.repeat) panel.hidden ? open() : close(true);
@@ -421,10 +479,11 @@
         if (!panel.hidden && !busy) load();
       },
       destroy() {
-        close(false);
+        close(true);
         lifecycle.abort();
         resize.disconnect();
         clearTimeout(feedbackTimer);
+        inline.remove();
         host.remove();
       }
     };

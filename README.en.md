@@ -66,7 +66,7 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
 | Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
-| Prompt library | On | Show a button beside the composer and enable Alt + P. Turning this off keeps saved prompts. |
+| Prompt library | On | Show the prompt button and enable Alt + P. Turning this off keeps saved prompts. |
 | Developer mode | Off | Inspect headings and blocks and preview a local diagnostic report. |
 
 The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. The return link uses the chat page’s language (Chinese or English). Other on-page navigation labels are in Chinese.
@@ -75,7 +75,7 @@ The **settings page follows the browser's interface language**: Chinese uses Sim
 
 ### Reuse prompts
 
-Press **Alt + P** or click **提示词** beside the composer. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
+Press **Alt + P** or click **提示词** next to the **+** in the composer. When space is tight, only the icon appears. If the toolbar is unavailable, look beside the composer. Typing stays in the panel until you insert a prompt or close it. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
 
 Search titles and bodies with space-separated keywords. Click a result or use **↑ / ↓** and **Enter** in the search box. Insertion uses the original cursor position or replaces selected text. If the composer was unfocused, the prompt goes at the end. Line breaks and placeholders stay literal. The extension never sends the message. Use **Ctrl + Enter** in search to copy just the body and **Esc** to close. Save unfinished edits before reloading or disabling the feature.
 

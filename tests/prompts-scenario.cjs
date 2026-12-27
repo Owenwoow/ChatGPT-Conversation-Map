@@ -42,8 +42,21 @@ module.exports = async function promptsScenario(browser) {
         remove:async key => change(key)
       },onChanged:{addListener:fn => listeners.add(fn)}};
     });
-    const scripts = manifest.content_scripts.find(s=>s.js.includes('src/content.js')).js;
-    for (const file of ['src/preferences.js',...scripts]) await page.addScriptTag({path:path.join(__dirname,'..',file)});
+    const start = manifest.content_scripts.find(s=>s.js.includes('src/preferences.js')).js;
+    const scripts = manifest.content_scripts.find(s=>s.js.includes('src/content.js'));
+    for (const file of start.filter(file=>file!=='src/outbound-links.js')) await page.addScriptTag({path:path.join(__dirname,'..',file)});
+    await page.evaluate(() => {
+      // To the page, the target inside a shadow root looks like an ordinary div.
+      // Reproduce type-to-focus handlers registered before document_idle.
+      window.addEventListener('keydown', event => {
+        if (event.key.length === 1 && !event.altKey && !event.ctrlKey && !event.metaKey &&
+            !event.target.matches('input,textarea,[contenteditable]')) {
+          document.querySelector('.composer :is(textarea,[contenteditable])')?.focus();
+        }
+      }, true);
+    });
+    for (const file of scripts.css) await page.addStyleTag({path:path.join(__dirname,'..',file)});
+    for (const file of scripts.js) await page.addScriptTag({path:path.join(__dirname,'..',file)});
     const ui = page.locator('#dual-nav-prompts');
     const el = id => ui.locator('#'+id);
     const editor = page.locator('form #prompt-textarea');
@@ -53,10 +66,26 @@ module.exports = async function promptsScenario(browser) {
     await expect(el('launch')).toBeVisible();
     await editor.focus();
     await editor.evaluate(node => node.setSelectionRange(1,3));
+    await page.keyboard.press('Alt+p');
+    await page.keyboard.type('abc');
+    await expect(editor).toHaveValue('前替换后',{timeout:500});
+    await expect(el('search')).toHaveValue('abc');
+    await editor.evaluate(node=>node.focus());
+    await expect(el('search')).toBeFocused();
+    await page.keyboard.press('Escape');
     await el('launch').click();
     await expect(el('search')).toBeFocused();
     await el('new').click();
     await expect(el('save')).toBeDisabled();
+    await page.keyboard.type('first line');
+    await page.keyboard.press('Enter');
+    await page.keyboard.insertText('中文正文');
+    await expect(el('body')).toHaveValue('first line\n中文正文');
+    await el('title').click();
+    await editor.evaluate(node=>node.focus());
+    await page.keyboard.type('title');
+    await expect(el('title')).toHaveValue('title');
+    await expect(editor).toHaveValue('前替换后');
     await el('title').fill('CET4 模板');
     await el('body').fill(body);
     await el('body').press('Control+Enter');
@@ -120,8 +149,62 @@ module.exports = async function promptsScenario(browser) {
     await expect(el('feedback')).toContainText('无法插入');
     await button('复制正文').click();
     await expect(el('feedback')).toContainText('已复制');
+    await page.mouse.click(10,10);
+    await expect(el('panel')).toBeHidden();
+
+    // A newer chat layout has neither a form nor #prompt-textarea. Its
+    // attachment group can be replaced independently of the rich editor.
+    await page.evaluate(()=>{
+      document.querySelector('.composer').innerHTML = `<div data-codex-composer-root>
+        <div data-composer-body class="input">
+          <div data-composer-footer-responsive style="display:flex;align-items:center;gap:12px">
+            <div style="display:flex;align-items:center"><button type="button" aria-label="添加文件等内容">＋</button></div>
+            <div data-composer-input style="flex:1"><div role="textbox" data-composer-markdown contenteditable="true"><p>前后</p></div></div>
+            <button aria-label="听写">♪</button>
+          </div>
+        </div></div>`;
+    });
+    const toolbar = page.locator('[data-composer-footer-responsive]');
+    const trigger = toolbar.getByRole('button',{name:'提示词快捷库'});
+    const modern = toolbar.getByRole('textbox');
+    await expect(trigger).toBeVisible();
+    expect(await modern.evaluate(node=>DualNav.adapter.findComposer(null)?.editor === node)).toBe(true);
+    await expect(el('launch')).toBeHidden();
+    expect(await trigger.evaluate(node=>node.previousElementSibling.getAttribute('aria-label'))).toBe('添加文件等内容');
+    await modern.evaluate(node=>{
+      node.focus();
+      getSelection().collapse(node.firstChild.firstChild,1);
+    });
+    await trigger.click();
+    await expect(el('search')).toBeFocused();
+    await page.keyboard.type('cet');
+    await page.evaluate(()=>{
+      const btn = document.querySelector('[aria-label="添加文件等内容"]');
+      const group = btn.parentNode.cloneNode(false);
+      group.append(btn.cloneNode(true));
+      btn.parentNode.replaceWith(group);
+      document.querySelector('[data-composer-markdown]').focus();
+    });
+    await expect(toolbar.locator('.dual-nav-prompt-button')).toHaveCount(1);
+    await page.keyboard.type('4');
+    await expect(el('search')).toHaveValue('cet4');
+    await page.keyboard.press('Enter');
+    await expect(modern).toBeFocused();
+    expect(await modern.evaluate(node=>DualNav.prompts.draftText(node))).toBe('前'+body+'后');
+    await page.keyboard.press('Alt+p');
+    await el('new').click();
+    await page.keyboard.type('temporary');
+    await page.keyboard.press('Alt+p');
+    await expect(el('panel')).toBeHidden();
+    await expect(modern).toBeFocused();
+    await trigger.click();
+    await expect(el('body')).toHaveValue('temporary');
     await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:false}));
     await expect(ui).toHaveCount(0);
+    await expect(toolbar.locator('.dual-nav-prompt-button')).toHaveCount(0);
+    await modern.focus();
+    await page.keyboard.type('ok');
+    await expect(modern).toContainText('ok');
     expect(await page.evaluate(()=>Object.keys(data).filter(k=>k.startsWith('dualNavPrompt:')))).toHaveLength(1);
 
     // Re-enable with the production closed root and a newly mounted composer.

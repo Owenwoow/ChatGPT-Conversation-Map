@@ -881,7 +881,7 @@
       document.documentElement.append(host);
       console.info(`[Dual Navigator] restored host (build ${build})`);
     }
-    const roots=`${adapter.selectors.main}, ${adapter.selectors.conversation}, ${adapter.selectors.message}, ${adapter.selectors.turn}, ${adapter.selectors.contentColumn}, ${adapter.selectors.composer}, #prompt-textarea`;
+    const roots=`${adapter.selectors.main}, ${adapter.selectors.conversation}, ${adapter.selectors.message}, ${adapter.selectors.turn}, ${adapter.selectors.contentColumn}, ${adapter.selectors.composer}, ${adapter.selectors.composerEditor}`;
     for(const record of records) {
       if(record.target===host||host.contains(record.target))continue;
       const target=record.target.nodeType===Node.ELEMENT_NODE?record.target:record.target.parentElement;
@@ -904,6 +904,8 @@
       } else {
         const nodes=[...record.addedNodes,...record.removedNodes].filter(node=>node!==host);
         if(!nodes.length)continue;
+        if(promptLibrary && target.closest(adapter.selectors.composer) &&
+           nodes.some(node=>node.nodeType===Node.ELEMENT_NODE && (node.matches('button')||node.querySelector('button'))))needsScan=true;
         if(nodes.some(node=>node.nodeType===Node.ELEMENT_NODE&&
             (node.matches(adapter.selectors.sidePanel)||node.querySelector(adapter.selectors.sidePanel))))panelCandidatesDirty=true;
         needsLayout=true;
