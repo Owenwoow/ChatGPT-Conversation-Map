@@ -60,6 +60,7 @@ test('设置页跟随浏览器界面语言，中文地区变体使用简体中�
     assert.equal(page.input('installedVersion').textContent, 'v2.4.10');
     assert.equal(page.input('leftLabel').textContent, chinese ? '显示对话小地图' : 'Show conversation map');
     assert.equal(page.input('blockCopyLabel').textContent, chinese ? '图块复制' : 'Copy content blocks');
+    assert.equal(page.input('promptLibraryLabel').textContent, chinese ? '提示词快捷库' : 'Prompt library');
     assert.match(page.document.title, chinese ? /设置/ : /Settings/);
     for (const element of page.elements.filter(element => element.dataset.i18n && element !== page.status)) {
       assert.equal(typeof element.textContent, 'string');
@@ -87,6 +88,7 @@ test('读取期间禁用控件，读取后恢复已有设置并为无效数据�
   assert.equal(page.input('autoCollapse').checked, true);
   assert.equal(page.input('immersiveMode').checked, true);
   assert.equal(page.input('blockCopyEnabled').checked, true);
+  assert.equal(page.input('promptLibraryEnabled').checked, true);
   assert.equal(page.input('developerMode').checked, false);
   assert.equal(page.input('blockCopyFormat').value, 'html');
   assert.equal(page.input('outlineWidth').value, 'auto');

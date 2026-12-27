@@ -4,6 +4,7 @@ const path=require('node:path');
 const assert=require('node:assert/strict');
 (async()=>{
  const browser=await chromium.launch({headless:true});
+ await require('./prompts-scenario.cjs')(browser);
  await require('./inspector-scenario.cjs')(browser);
  await require('./quote-return-scenario.cjs')(browser);
  await require('./question-navigation-scenario.cjs')(browser);

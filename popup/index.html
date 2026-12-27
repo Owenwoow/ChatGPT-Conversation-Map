@@ -105,6 +105,10 @@
     <section aria-labelledby="toolsTitle">
       <h2 id="toolsTitle" data-i18n="toolsTitle">Chat tools</h2>
       <div class="card">
+        <label class="setting" for="promptLibraryEnabled">
+          <span class="setting-copy"><span id="promptLibraryLabel" class="setting-title" data-i18n="promptLibraryLabel">Prompt library</span><small id="promptLibraryHint" data-i18n="promptLibraryHint">Open beside the composer or press Alt + P. Saved prompts stay on this device.</small></span>
+          <input type="checkbox" id="promptLibraryEnabled" role="switch" aria-labelledby="promptLibraryLabel" aria-describedby="promptLibraryHint" disabled>
+        </label>
         <label class="setting" for="newChatTab">
           <span class="setting-copy"><span id="newChatTabLabel" class="setting-title" data-i18n="newChatTabLabel">Ctrl + click for a new tab</span><small id="newChatTabHint" data-i18n="newChatTabHint">Use Ctrl + click on New chat to keep the current chat open.</small></span>
           <input type="checkbox" id="newChatTab" role="switch" aria-labelledby="newChatTabLabel" aria-describedby="newChatTabHint" disabled>

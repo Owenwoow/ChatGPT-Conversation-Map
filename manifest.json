@@ -13,7 +13,7 @@
   }, {
     "matches": ["https://chatgpt.com/*"],
     "css": ["src/shell.css"],
-    "js": ["src/adapter.js", "src/model.js", "src/quote-return.js", "src/block-export.js", "src/diagnostics.js", "src/inspector.js", "src/content.js"],
+    "js": ["src/adapter.js", "src/model.js", "src/quote-return.js", "src/block-export.js", "src/diagnostics.js", "src/inspector.js", "src/prompts.js", "src/prompt-library.js", "src/content.js"],
     "run_at": "document_idle"
   }, {
     "matches": ["https://chatgpt.com/*"],

@@ -53,10 +53,11 @@
   const rail = $('.rail'), toc = $('.toc'), tree = $('.tree'), preview = $('.preview'), opener = $('.open');
   const foldAll = $('.fold-all');
   const bookmarkButton = $('.bookmark-toggle');
-  let inspector = null;
+  let inspector = null, promptLibrary = null;
   function dispose() {
     if(disposed)return;
     inspector?.destroy();
+    promptLibrary?.destroy();
     disposed=true;lifecycle.abort();domObserver?.disconnect();themeObserver?.disconnect();layoutObserver.disconnect();
     clearInterval(routeInterval);clearTimeout(timer);clearTimeout(closeTimer);clearTimeout(previewHideTimer);clearTimeout(immersiveTimer);clearTimeout(notify.timer);
     cancelAnimationFrame(frame);cancelAnimationFrame(layoutFrame);cancelNavigation();
@@ -71,6 +72,13 @@
   }
   function hasStorage() {
     try {return !!globalThis.chrome?.storage?.local;} catch(error) {if(contextAlive())throw error;return false;}
+  }
+  async function readLocal(prefix) {
+    const storage=chrome.storage.local;
+    // Avoid loading saved prompt text on every bookmark refresh.
+    if(!storage.getKeys)return storage.get(null);
+    const keys=(await storage.getKeys()).filter(key=>key.startsWith(prefix));
+    return keys.length ? storage.get(keys) : {};
   }
   function button(label, className, fn) {
     const el = document.createElement('button'); el.className = className; el.type='button';
@@ -389,7 +397,7 @@
     bookmarkLoading=settings.bookmarksEnabled && hasStorage() && !adapter.isDraftKey(key);
     updateBookmarkButton();
     if(!bookmarkLoading){renderRail();return;}
-    try {chrome.storage.local.get(null).then(items=>{
+    try {readLocal(bookmarkPrefix(key)).then(items=>{
       if(!contextAlive())return;
       if(version!==bookmarkVersion || currentKey!==key)return;
       const prefix=bookmarkPrefix(key), found=new Set();
@@ -585,6 +593,7 @@
   }
   function render() {renderRail();renderTree();position();}
   function position() {
+    promptLibrary?.position();
     if(!snapshot?.main?.isConnected){rail.hidden=opener.hidden=preview.hidden=true;setTocVisible(false,true);return;}
     const area=adapter.getContentRect(snapshot.main);
     if(!area || !Number.isFinite(area.left))return;
@@ -707,6 +716,7 @@
     clearTimeout(timer);timer=0;
     if(explicitNavigation || (currentKey&&!adapter.isDraftKey(currentKey)&&adapter.getKey()!==currentKey))pendingDraftId=null;
     snapshot=adapter.scan({draftId:pendingDraftId,allowDraft:!!currentKey&&adapter.isDraftKey(currentKey)&&!explicitNavigation});
+    promptLibrary?.sync(snapshot);
     if(snapshot.main!==observedMain) {
       layoutObserver.disconnect();observedMain=snapshot.main;
       if(observedMain) {
@@ -835,6 +845,7 @@
   window.addEventListener('touchstart',cancelNavigation,{passive:true,signal:lifecycle.signal});
   window.addEventListener('keydown',e=>{
     if(inspector?.handleKey(e))return;
+    if(!inspector?.picking && promptLibrary?.handleKey(e))return;
     if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&adapter.isComposer(e.target)){draftSendAt=Date.now();explicitNavigation=false;noteSend(e.target);}
     if(['PageDown','PageUp','ArrowDown','ArrowUp','Home','End'].includes(e.key))cancelNavigation();
     if(e.key==='Escape'){
@@ -870,7 +881,7 @@
       document.documentElement.append(host);
       console.info(`[Dual Navigator] restored host (build ${build})`);
     }
-    const roots=`${adapter.selectors.main}, ${adapter.selectors.conversation}, ${adapter.selectors.message}, ${adapter.selectors.turn}, ${adapter.selectors.contentColumn}`;
+    const roots=`${adapter.selectors.main}, ${adapter.selectors.conversation}, ${adapter.selectors.message}, ${adapter.selectors.turn}, ${adapter.selectors.contentColumn}, ${adapter.selectors.composer}, #prompt-textarea`;
     for(const record of records) {
       if(record.target===host||host.contains(record.target))continue;
       const target=record.target.nodeType===Node.ELEMENT_NODE?record.target:record.target.parentElement;
@@ -915,6 +926,15 @@
   let settingsReady=!hasStorage();
   function applySettings(values) {
     for(const key of Object.keys(values))settings[key]=readSetting(key,values[key]);
+    if('promptLibraryEnabled' in values) {
+      if(settings.promptLibraryEnabled && !promptLibrary && hasStorage()) {
+        promptLibrary=DualNav.createPromptLibrary?.({shadow,readLocal,scheduleLayout,contextAlive});
+        if(snapshot)promptLibrary?.sync(snapshot);
+      } else if(!settings.promptLibraryEnabled && promptLibrary) {
+        promptLibrary.destroy();
+        promptLibrary=null;
+      }
+    }
     if('developerMode' in values) {
       if(settings.developerMode && !inspector) {
         inspector=DualNav.createInspector(()=>({snapshot,turns,active,settings,outlineVisible:!toc.hidden}));
@@ -949,6 +969,11 @@
       }).catch(()=>{contextAlive();});
       chrome.storage.onChanged.addListener((changes,area)=>{
         if(!contextAlive() || area!=='local')return;
+        const keys=Object.keys(changes);
+        if(DualNav.prompts && keys.some(key=>key.startsWith(DualNav.prompts.prefix))) {
+          promptLibrary?.storageChanged();
+          if(keys.every(key=>key.startsWith(DualNav.prompts.prefix)))return;
+        }
         const values={};
         for(const key of Object.keys(defaults)) {
           if(!changes[key])continue;

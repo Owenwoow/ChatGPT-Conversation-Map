@@ -4,7 +4,7 @@
     quoteReturnEnabled: true, quoteReturnStyle: 'excerpt', quoteHighlight: true,
     leftEnabled: true, hoverPreview: true, bookmarksEnabled: true,
     rightEnabled: true, outlineWidth: 'auto', autoExpand: true, autoCollapse: false,
-    immersiveMode: false, collapseAnalysis: true, newChatTab: true,
+    immersiveMode: false, collapseAnalysis: true, newChatTab: true, promptLibraryEnabled: true,
     blockCopyEnabled: true, blockCopyFormat: 'html', cleanOutboundLinks: true,
     developerMode: false
   });

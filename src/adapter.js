@@ -12,6 +12,7 @@
     body: '[data-markdown-text-style="assistant-message"], .markdown, [data-message-content]',
     userBody: '[data-user-message-bubble]',
     contentColumn: '[data-thread-user-message-navigation-content]',
+    composer: '#composer-background, [data-type="unified-composer"], form[data-chatgpt-composer]',
     sidePanel: '[data-summary-panel-variant], aside, [role="complementary"], [role="dialog"], [data-testid*="side-panel"], [data-testid*="sidebar"]',
     sidebarTrigger: 'button[data-app-shell-sidebar-trigger][aria-controls="app-shell-sidebar"]',
     sidebarControl: 'button[aria-controls="app-shell-sidebar"]',
@@ -198,6 +199,27 @@
     return chosen;
   }
 
+  // Only the chat composer is a safe insertion target. A page may also have
+  // message editors, preview panes and hidden forms for previous routes.
+  function findComposer(main) {
+    if (!main?.isConnected || !isVisible(main)) return null;
+    const scope = `:is(${SELECTORS.composer})`;
+    function eligible(element) {
+      const owner = element.closest(SELECTORS.main);
+      return (!owner || owner === main || main.contains(owner)) &&
+        !element.closest(`${SELECTORS.sidePanel}, ${SELECTORS.message}, ${SELECTORS.turn}`) &&
+        (element.matches('textarea') || element.isContentEditable) && isVisible(element);
+    }
+    let editors = Array.from(document.querySelectorAll('#prompt-textarea')).filter(eligible);
+    if (!editors.length) {
+      const candidates = document.querySelectorAll(`${scope} textarea, ${scope} [contenteditable="true"], ${scope} [contenteditable="plaintext-only"]`);
+      editors = Array.from(candidates).filter(eligible);
+    }
+    const editor = editors.length === 1 ? editors[0] : editors.find(el => el === document.activeElement);
+    if (!editor) return null;
+    const container = editor.closest(SELECTORS.composer) || editor.closest('form');
+    return {editor, anchor: container && isVisible(container) ? container : editor};
+  }
   function isComposer(element) {
     return !!element?.closest?.('#prompt-textarea, textarea, [contenteditable="true"]');
   }
@@ -219,7 +241,7 @@
     if(open)return {open:true,button:open};
     return buttons.some(button=>button.getAttribute('aria-expanded')==='false')?{open:false,button:null}:null;
   }
-  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
+  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, findComposer, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
   // Direct aliases keep consumers independent of the adapter's internal organization.
   ns.scan = scan;
   ns.getScrollRoot = getScrollRoot;

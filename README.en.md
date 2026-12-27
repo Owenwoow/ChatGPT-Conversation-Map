@@ -26,6 +26,7 @@
 | Find an earlier question and answer. | The **conversation minimap** displays one tick per turn. Hover or focus a tick to preview an excerpt, then click to jump. Scroll the minimap in long chats. |
 | Resume reading after asking about a passage. | Select the quote card below the follow-up answer to jump to the quoted words. Activating the link with the keyboard also moves focus to the source paragraph. Links last until you reload or switch chats. |
 | Return to an important turn later. | Add or remove **bookmarks** in the preview. Bookmarks for saved conversations stay on your device and survive page reloads. |
+| Reuse a common question or template. | Search the **prompt library**, copy a prompt or insert it into your draft, then edit and send when ready. |
 | Read a specific section of a long answer. | The **hierarchical answer outline** recognizes H1–H6 headings, supports section jumps, highlights the current heading, and lets you expand or collapse branches individually or all at once. |
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
 | Keep the reading area comfortable. | The **adaptive layout** sizes the outline to available space. Optional **immersive mode** closes the ChatGPT sidebar after sending the second and subsequent messages. |
@@ -65,11 +66,18 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
 | Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
+| Prompt library | On | Show a button beside the composer and enable Alt + P. Turning this off keeps saved prompts. |
 | Developer mode | Off | Inspect headings and blocks and preview a local diagnostic report. |
 
 The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. The return link uses the chat page’s language (Chinese or English). Other on-page navigation labels are in Chinese.
 
 ## Usage tips
+
+### Reuse prompts
+
+Press **Alt + P** or click **提示词** beside the composer. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
+
+Search titles and bodies with space-separated keywords. Click a result or use **↑ / ↓** and **Enter** in the search box. Insertion uses the original cursor position or replaces selected text. If the composer was unfocused, the prompt goes at the end. Line breaks and placeholders stay literal. The extension never sends the message. Use **Ctrl + Enter** in search to copy just the body and **Esc** to close. Save unfinished edits before reloading or disabling the feature.
 
 ### Navigate turns and bookmark important ones
 
@@ -110,7 +118,8 @@ The extension generates the report locally. **Your notes are included verbatim.*
 | Data or permission | Purpose and storage |
 | --- | --- |
 | `https://chatgpt.com/*` | The extension runs only on this site and reads loaded questions, answers, and headings to build navigation. |
-| `storage` | Saves settings and bookmarks locally. Bookmarks contain conversation and turn identifiers, not chat text. |
+| `storage` | Saves settings, bookmarks and prompts locally. Bookmarks contain only conversation and turn identifiers. |
+| Prompt library | Only prompts you save are stored. All ChatGPT accounts in the same browser profile share the library. It does not sync across devices. Inserting text places it in the ChatGPT page's composer. |
 | Chat text, headings, and turn history | Kept only in the current tab's memory and discarded on reload. |
 
 The extension does not request external services, generate AI summaries, or access private ChatGPT APIs. Its interface uses Shadow DOM, and chat text is rendered through `textContent`. There are no runtime dependencies or remote scripts.
@@ -144,6 +153,7 @@ For development, use a separate Chrome profile and load the repository root. Aft
 | [`src/adapter.js`](src/adapter.js) | Page adaptation and content detection. |
 | [`src/model.js`](src/model.js) | Conversation history and heading trees. |
 | [`src/content.js`](src/content.js) | Navigation interface, synchronization, and jumps. |
+| [`src/prompts.js`](src/prompts.js) and [`src/prompt-library.js`](src/prompt-library.js) | Prompt storage, search, insertion and library interface. |
 | [`src/block-export.js`](src/block-export.js) | Static block detection and copying. |
 | [`popup/`](popup/) | Settings interface and language adaptation. |
 | [`tests/`](tests/) | Unit tests, fixtures, and extension tests. |
