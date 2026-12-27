@@ -102,12 +102,6 @@
     shadow.append(host);
     const $ = id => root.getElementById(id);
     const launch = $('launch'), panel = $('panel'), search = $('search'), results = $('results');
-    const inline = launch.cloneNode(true);
-    inline.removeAttribute('id');
-    inline.removeAttribute('aria-controls');
-    inline.hidden = false;
-    inline.type = 'button';
-    inline.className = 'dual-nav-prompt-button';
     const title = $('title'), body = $('body'), feedback = $('feedback');
     const lifecycle = new AbortController();
     const resize = new ResizeObserver(scheduleLayout);
@@ -131,9 +125,6 @@
       route = snapshot.key;
       main = snapshot.main;
       const next = adapter.findComposer(main)?.anchor || null;
-      const add = adapter.composerAddButton(next);
-      if (!add) inline.remove();
-      else if (add.nextElementSibling !== inline) add.after(inline);
       if (anchor !== next) {
         resize.disconnect();
         anchor = next;
@@ -142,34 +133,42 @@
     }
 
     function position() {
+      // Use the composer only as a reference. Both controls stay in our
+      // shadow root so the page keeps its own grid, wrapping and hit targets.
       const rect = anchor?.isConnected && anchor.getBoundingClientRect();
-      const left = Math.max(0, main?.getBoundingClientRect().left || 0);
-      const docked = rect && inline.isConnected && inline.getClientRects().length > 0;
-      launch.hidden = docked || !rect || !rect.width || !rect.height || rect.bottom < 0 || rect.top >= innerHeight;
-      let x = (innerWidth - 430) / 2, y = innerHeight - 12;
-      if (docked) {
-        inline.classList.toggle('compact', rect.width < 520);
-        const button = inline.getBoundingClientRect();
-        x = button.left;
-        y = Math.min(button.top, rect.top);
-      } else if (!launch.hidden) {
-        const room = rect.left - left;
-        const compact = room < 110;
-        launch.classList.toggle('compact', compact);
-        x = room >= 54 ? rect.left - launch.offsetWidth - 10 : rect.left + 4;
-        y = room >= 54 ? rect.bottom - Math.min(48, (rect.height + 34) / 2) : rect.top - 42;
-        x = Math.max(8, Math.min(x, innerWidth - launch.offsetWidth - 8));
-        y = Math.max(8, Math.min(y, innerHeight - 42));
+      const visible = rect && rect.width && rect.height && rect.bottom > 0 && rect.top < innerHeight;
+      launch.hidden = !visible;
+      let x = (innerWidth - 430) / 2, top = innerHeight, bottom = innerHeight;
+      if (visible) {
+        const area = anchor.closest('[data-codex-composer-root]') || main;
+        const room = rect.left - Math.max(0, area?.getBoundingClientRect().left || 0);
+        launch.classList.toggle('compact', room < 110);
+        const width = launch.offsetWidth, height = launch.offsetHeight;
+        const beside = room >= width + 20;
+        x = beside ? rect.left - width - 12 : rect.left;
+        x = Math.max(8, Math.min(x, innerWidth - width - 8));
+        let y = rect.bottom - Math.min(46, (rect.height + height) / 2);
+        if (!beside) {
+          // Never clamp a narrow layout's floating icon onto the editor.
+          y = rect.top >= height + 18 ? rect.top - height - 10 : rect.bottom + 10;
+          launch.hidden = y + height > innerHeight - 8;
+        }
+        y = Math.max(8, Math.min(y, innerHeight - height - 8));
         launch.style.left = `${x}px`;
         launch.style.top = `${y}px`;
+        top = launch.hidden ? rect.top : Math.min(y, rect.top);
+        bottom = launch.hidden ? rect.bottom : Math.max(y + height, rect.bottom);
       }
       if (panel.hidden) return;
       panel.style.left = `${Math.max(12, Math.min(x, innerWidth - panel.offsetWidth - 12))}px`;
-      // Keep the search results above the button. Allow the taller editor to
-      // overlap the composer on new chats where it is centered vertically.
-      const height = Math.min(490, innerHeight - 24, editing() ? Infinity : Math.max(260, y - 20));
+      // A new chat can have a centered composer. Use the larger free area
+      // and scroll inside the dialog instead of covering the draft.
+      const above = top - 22, below = innerHeight - bottom - 22;
+      const openBelow = below > above && above < 490;
+      const height = Math.min(490, innerHeight - 24, Math.max(180, above, below));
       panel.style.maxHeight = `${height}px`;
-      panel.style.bottom = `${Math.max(12, Math.min(innerHeight - y + 8, innerHeight - height - 12))}px`;
+      panel.style.top = openBelow ? `${Math.min(bottom + 10, innerHeight - height - 12)}px` : 'auto';
+      panel.style.bottom = openBelow ? 'auto' : `${Math.max(12, Math.min(innerHeight - top + 10, innerHeight - height - 12))}px`;
     }
 
     function currentEditor() {
@@ -256,7 +255,6 @@
       previous = document.activeElement;
       saved = prompts.capture(currentEditor());
       launch.setAttribute('aria-expanded', 'true');
-      inline.setAttribute('aria-expanded', 'true');
       panel.hidden = false;
       activePanel = capturePanelEvent;
       // Browser-enforced focus containment also covers delayed autofocus
@@ -275,7 +273,6 @@
       panel.close();
       panel.hidden = true;
       launch.setAttribute('aria-expanded', 'false');
-      inline.setAttribute('aria-expanded', 'false');
       revision++;
       items = {};
       visible = [];
@@ -392,16 +389,9 @@
       message('无法插入当前输入框，请复制正文后手动粘贴。', true);
     }
 
-    // Leave the original caret intact and keep the composer from handling
-    // the injected control as an attachment or a form submission.
-    for (const button of [launch, inline]) {
-      button.onpointerdown = event => event.stopPropagation();
-      button.onmousedown = event => {event.stopPropagation(); event.preventDefault();};
-      button.onclick = event => {
-        event.stopPropagation();
-        if (event.isTrusted) panel.hidden ? open() : close(true);
-      };
-    }
+    // Keep the original caret until open() captures it.
+    launch.onmousedown = event => event.preventDefault();
+    launch.onclick = event => {if (event.isTrusted) panel.hidden ? open() : close(true);};
     $('close').onclick = () => close(true);
     $('new').onclick = () => edit(null);
     $('draft').onclick = () => {
@@ -483,7 +473,6 @@
         lifecycle.abort();
         resize.disconnect();
         clearTimeout(feedbackTimer);
-        inline.remove();
         host.remove();
       }
     };

@@ -152,8 +152,9 @@ module.exports = async function promptsScenario(browser) {
     await page.mouse.click(10,10);
     await expect(el('panel')).toBeHidden();
 
-    // A newer chat layout has neither a form nor #prompt-textarea. Its
-    // attachment group can be replaced independently of the rich editor.
+    // Compare the native layout with the library off and on, including
+    // actual line breaks in a draft and the attachment and voice controls.
+    await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:false}));
     await page.evaluate(()=>{
       document.querySelector('.composer').innerHTML = `<div data-codex-composer-root>
         <div data-composer-body class="input">
@@ -165,18 +166,47 @@ module.exports = async function promptsScenario(browser) {
         </div></div>`;
     });
     const toolbar = page.locator('[data-composer-footer-responsive]');
-    const trigger = toolbar.getByRole('button',{name:'提示词快捷库'});
+    const trigger = el('launch');
     const modern = toolbar.getByRole('textbox');
+    const layout = () => toolbar.evaluate(node=>{
+      const range = document.createRange();
+      range.selectNodeContents(node.querySelector('[data-composer-markdown] p'));
+      const box = rect => [rect.x, rect.y, rect.width, rect.height];
+      return {
+        controls: [node.parentNode, node, ...node.querySelectorAll('button,[role="textbox"]')].map(el=>box(el.getBoundingClientRect())),
+        lines: Array.from(range.getClientRects(), box)
+      };
+    });
+    const single = await layout();
+    await modern.evaluate(node=>{node.firstChild.textContent='用于检查输入框换行的位置。'.repeat(10);});
+    const multi = await layout();
+    expect(multi.lines.length).toBeGreaterThan(1);
+    await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:true}));
     await expect(trigger).toBeVisible();
+    expect(await layout()).toEqual(multi);
+    const composer = page.locator('[data-composer-body]');
+    const outside = async (element, side) => {
+      const a = await element.boundingBox(), b = await composer.boundingBox();
+      if (!a || !b) return false;
+      return side === 'left' ? a.x + a.width < b.x : a.y + a.height < b.y;
+    };
+    await expect.poll(()=>outside(trigger,'left')).toBe(true);
+    await page.setViewportSize({width:700,height:900});
+    await expect.poll(()=>outside(trigger,'above')).toBe(true);
+    await expect(trigger.locator('span')).toBeHidden();
+    await page.setViewportSize({width:1440,height:900});
+    await modern.evaluate(node=>{node.firstChild.textContent='前后';});
+    await expect.poll(layout).toEqual(single);
     expect(await modern.evaluate(node=>DualNav.adapter.findComposer(null)?.editor === node)).toBe(true);
-    await expect(el('launch')).toBeHidden();
-    expect(await trigger.evaluate(node=>node.previousElementSibling.getAttribute('aria-label'))).toBe('添加文件等内容');
+    await expect(toolbar.locator('button')).toHaveCount(2);
     await modern.evaluate(node=>{
       node.focus();
       getSelection().collapse(node.firstChild.firstChild,1);
     });
     await trigger.click();
     await expect(el('search')).toBeFocused();
+    expect(await outside(el('panel'),'above')).toBe(true);
+    expect(await layout()).toEqual(single);
     await page.keyboard.type('cet');
     await page.evaluate(()=>{
       const btn = document.querySelector('[aria-label="添加文件等内容"]');
@@ -185,7 +215,7 @@ module.exports = async function promptsScenario(browser) {
       btn.parentNode.replaceWith(group);
       document.querySelector('[data-composer-markdown]').focus();
     });
-    await expect(toolbar.locator('.dual-nav-prompt-button')).toHaveCount(1);
+    expect(await layout()).toEqual(single);
     await page.keyboard.type('4');
     await expect(el('search')).toHaveValue('cet4');
     await page.keyboard.press('Enter');
@@ -201,7 +231,7 @@ module.exports = async function promptsScenario(browser) {
     await expect(el('body')).toHaveValue('temporary');
     await page.evaluate(()=>chrome.storage.local.set({promptLibraryEnabled:false}));
     await expect(ui).toHaveCount(0);
-    await expect(toolbar.locator('.dual-nav-prompt-button')).toHaveCount(0);
+    await expect(toolbar.locator('button')).toHaveCount(2);
     await modern.focus();
     await page.keyboard.type('ok');
     await expect(modern).toContainText('ok');

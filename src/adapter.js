@@ -14,7 +14,6 @@
     contentColumn: '[data-thread-user-message-navigation-content]',
     composer: '[data-composer-body], [data-composer-footer-responsive], #composer-background, [data-type="unified-composer"], form[data-chatgpt-composer]',
     composerEditor: '#prompt-textarea, [data-composer-markdown][role="textbox"]',
-    composerAdd: 'button:is(#composer-plus-btn, [data-testid="composer-plus-btn"], [aria-label="添加文件等内容"], [aria-label="添加照片和文件"], [aria-label="Add files and more" i], [aria-label="Add photos and files" i])',
     sidePanel: '[data-summary-panel-variant], aside, [role="complementary"], [role="dialog"], [data-testid*="side-panel"], [data-testid*="sidebar"]',
     sidebarTrigger: 'button[data-app-shell-sidebar-trigger][aria-controls="app-shell-sidebar"]',
     sidebarControl: 'button[aria-controls="app-shell-sidebar"]',
@@ -225,14 +224,6 @@
     const container = editor.closest('[data-composer-body]') || editor.closest(SELECTORS.composer) || editor.closest('form');
     return {editor, anchor: container && isVisible(container) ? container : editor};
   }
-  function composerAddButton(anchor) {
-    if (!anchor || anchor.isContentEditable) return null;
-    return Array.from(anchor.querySelectorAll(SELECTORS.composerAdd)).find(button => {
-      const group = button.parentElement;
-      return isVisible(button) && !button.closest('[contenteditable], [role="menu"], [role="dialog"]') &&
-        (group.matches('[role="toolbar"]') || ['flex','inline-flex'].includes(getComputedStyle(group).display));
-    });
-  }
   function isComposer(element) {
     return !!element?.closest?.('#prompt-textarea, textarea, [contenteditable="true"]');
   }
@@ -254,7 +245,7 @@
     if(open)return {open:true,button:open};
     return buttons.some(button=>button.getAttribute('aria-expanded')==='false')?{open:false,button:null}:null;
   }
-  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, findComposer, composerAddButton, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
+  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, findComposer, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
   // Direct aliases keep consumers independent of the adapter's internal organization.
   ns.scan = scan;
   ns.getScrollRoot = getScrollRoot;

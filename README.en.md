@@ -75,7 +75,7 @@ The **settings page follows the browser's interface language**: Chinese uses Sim
 
 ### Reuse prompts
 
-Press **Alt + P** or click **提示词** next to the **+** in the composer. When space is tight, only the icon appears. If the toolbar is unavailable, look beside the composer. Typing stays in the panel until you insert a prompt or close it. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
+Press **Alt + P** or click **提示词** to the left of the composer. The button stays outside the composer and becomes a small icon beside or above it when space is tight. Typing stays in the panel until you insert a prompt or close it. Use **新增** to write a prompt or **从草稿新建** to start with a copy of your draft. A blank title uses the first line. Press **Ctrl + Enter** in the editor to save. Pin frequent prompts or click the pencil to edit or delete one.
 
 Search titles and bodies with space-separated keywords. Click a result or use **↑ / ↓** and **Enter** in the search box. Insertion uses the original cursor position or replaces selected text. If the composer was unfocused, the prompt goes at the end. Line breaks and placeholders stay literal. The extension never sends the message. Use **Ctrl + Enter** in search to copy just the body and **Esc** to close. Save unfinished edits before reloading or disabling the feature.
 
