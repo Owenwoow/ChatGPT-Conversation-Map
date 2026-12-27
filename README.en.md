@@ -30,6 +30,7 @@
 | Follow an answer as it is generated. | **Live updates** add headings during generation. Scrolling keeps the current turn and heading in sync; selecting another turn switches its outline. |
 | Keep the reading area comfortable. | The **adaptive layout** sizes the outline to available space. Optional **immersive mode** closes the ChatGPT sidebar after sending the second and subsequent messages. |
 | Save a card or grid to your notes. | **Block copying** exports static cards and grids as HTML, PNG, or SVG for use in Obsidian. |
+| Report a missing heading or an incorrect copy range. | **Developer mode** records the selected element’s structure and the rules that matched it for offline analysis. |
 
 Supports light and dark appearance, keyboard focus and controls, Escape to collapse, and the system's reduced-motion preference. Outline updates preserve its scroll position and focus. New turns preserve minimap focus, while open previews update with the answer.
 
@@ -64,6 +65,7 @@ Click the extension icon in the browser toolbar. Changes save automatically and 
 | Immersive mode | Off | Close the sidebar after sending the second and subsequent messages in a conversation. |
 | Ctrl + click for a new tab | On | Ctrl + click New chat to open it in another tab and keep the current conversation. |
 | Copy content blocks | On | Show a copy button when hovering over static diagrams or cards. Turning it off hides the button immediately. |
+| Developer mode | Off | Inspect headings and blocks and preview a local diagnostic report. |
 
 The **settings page follows the browser's interface language**: Chinese uses Simplified Chinese; other languages use English. Documentation is available in both languages. The return link uses the chat page’s language (Chinese or English). Other on-page navigation labels are in Chinese.
 
@@ -94,6 +96,12 @@ Choose an export format under **Chat tools → Copy content blocks**. Hover over
 - **SVG file** downloads a scalable image you can drag into Obsidian. Text, backgrounds, and supported icons remain vector elements. Existing photos and other images are embedded as bitmaps.
 
 Image formats use the layout on the page at export time. Complex CSS effects may differ. If the browser blocks access to an external image, use HTML. Components with a native download use the site's own control.
+
+### Report an outline or block issue
+
+In v1.4.0 or later, keep the affected chat open. In the extension popup, enable **Diagnostics → Developer mode**. Click **检查元素** at the bottom right, select the affected element and describe what happened and what you expected. Choose **预览与导出 → AI 报告 → 复制 AI 报告** and paste the complete report into **诊断材料** in the [issue form](https://github.com/Owenwoow/ChatGPT-Conversation-Map/issues/new?template=diagnostics.yml).
+
+The extension generates the report locally. **Your notes are included verbatim.** Review them before posting. Issues may be public and maintainers may use AI to analyze them. Leave out chat text, conversation links and credentials. See the [examples and reporting guide in Chinese](docs/diagnostics.md).
 
 ## Privacy and permissions
 

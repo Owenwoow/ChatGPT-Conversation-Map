@@ -1,0 +1,40 @@
+name: 目录、图块或跳转问题
+description: 用开发者模式记录出现问题的元素，供维护者用 AI 辅助分析。
+title: "[诊断] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **暂时别刷新出错的对话。** 每个 Issue 描述一个问题，同一现象可附多处标记。
+        在扩展设置中打开「问题诊断 → 开发者模式」，点「检查元素」选中目标。
+        在备注里写清实际结果和期望，再点「预览与导出 → AI 报告 → 复制 AI 报告」。
+        [查看操作示例](https://github.com/Owenwoow/ChatGPT-Conversation-Map/blob/main/docs/diagnostics.md)
+
+        标题示例：`[诊断] 点击左侧卡片时复制了整行`。提交的内容可能公开，并由维护者交给 AI 辅助分析。
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: 诊断材料
+      description: 请直接粘贴完整 AI 报告或 JSON 内容，无需加反引号。若无法导出，按下方格式填写。生成中、滚动后才出现的问题请附触发顺序。
+      placeholder: |
+        [诊断] 无法导出
+        扩展版本和浏览器：v…，Chrome 或 Edge 版本
+        触发步骤：打开含两张并排卡片的回答，指向左卡
+        实际结果：复制了两张卡片
+        期望结果：只复制左卡
+        无法导出的原因：……
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: supplement
+    attributes:
+      label: 补充材料（可选）
+      description: 仅在需要时补充已检查的 JSON 快照或裁剪打码的局部截图。材料太长时请保留一条完整标记，避免从节点列表中间截断。
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: 发布前检查
+      options:
+        - label: 我已检查标题、正文、原样保留的手写备注和附件，确认不含私密对话、个人资料、会话链接、Cookie、令牌或其他凭据。
+          required: true
