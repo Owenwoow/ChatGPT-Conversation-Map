@@ -50,9 +50,10 @@ function setup({value = true, get, storageAvailable = true} = {}) {
     addEventListener: (name, listener) => { events[name] = listener; }
   };
   const adapter = {getKey: () => 'conversation', selectors: {message: '.message', sidePanel: '.side-panel', body: '.body'}, scan: () => { scans++; return {messages: [{role: 'assistant', element: message}]}; }};
+  const DualNav = {adapter};
   vm.runInNewContext(source, {
     document, chrome, Element, AbortController,
-    DualNav: {adapter},
+    DualNav,
     navigator: {clipboard: {writeText: async () => { clipboardWrites++; }}},
     ResizeObserver: class { observe() {} disconnect() {} },
     getComputedStyle: () => ({visibility: 'visible', color: 'rgb(240,240,240)'}),
@@ -62,7 +63,7 @@ function setup({value = true, get, storageAvailable = true} = {}) {
     window: {addEventListener() {}}
   });
   return {
-    host, copy, chrome, storageListeners,
+    host, copy, chrome, storageListeners, block, findBlock: DualNav.blockRules.findBlock,
     hover: () => events.pointerover({target: block, composedPath: () => [block]}),
     change: (newValue, area = 'local', key = 'blockCopyEnabled') => { for (const listener of storageListeners) listener({[key]: {newValue}}, area); },
     invalidate: () => { chrome.runtime.id = null; intervals[0](); },
@@ -70,6 +71,24 @@ function setup({value = true, get, storageAvailable = true} = {}) {
     clipboardWrites: () => clipboardWrites
   };
 }
+
+test('有边框的静态 card 可整块复制，仍排除空卡、交互卡和普通容器', () => {
+  const {block,findBlock} = setup();
+  let component = 'card';
+  block.matches = selector => selector.includes(`[data-d-component="${component}"]`) || selector.includes('[data-d-has-border]');
+  for (const height of [509,394,351]) {
+    block.getBoundingClientRect = () => ({width:768,height,top:100,bottom:100+height,right:868});
+    assert.equal(findBlock(block),block);
+  }
+  component = 'other';
+  assert.equal(findBlock(block),null);
+  component = 'card';
+  block.textContent = '';
+  assert.equal(findBlock(block),null);
+  block.textContent = '交互内容';
+  block.querySelector = () => ({});
+  assert.equal(findBlock(block),null);
+});
 
 test('已关闭图块复制时不识别图块或显示按钮，开启后可恢复悬停入口', async () => {
   const page = setup({value: false});
@@ -129,7 +148,7 @@ test('格式即时切换，迟到的设置读取只应用未发生变化的字�
   await flush();
   page.hover();
   assert.equal(page.host.hidden,false);
-  assert.equal(page.copy.title,'下载图块 SVG');
+  assert.equal(page.copy.title,'复制图块 SVG');
   page.change('png','local','blockCopyFormat');
   assert.equal(page.copy.title,'复制图块 PNG');
   page.change('invalid','local','blockCopyFormat');

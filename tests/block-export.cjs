@@ -4,6 +4,19 @@ const path=require('node:path');
 const assert=require('node:assert/strict');
 
 async function imageExportScenario(page,popup,copy) {
+ const downloads=[];
+ const onDownload=download=>downloads.push(download.suggestedFilename());
+ page.on('download',onDownload);
+ const copySvg=async()=>{
+  await expect(copy).toHaveAttribute('aria-label','复制图块 SVG');
+  await copy.click();
+  await expect(copy).toHaveAttribute('aria-label','已复制 SVG');
+  return page.evaluate(async()=>{
+   const [item]=await navigator.clipboard.read();
+   if(!item.types.includes('image/png')) throw new Error('缺少 PNG 兼容格式');
+   return (await item.getType('image/svg+xml')).text();
+  });
+ };
  const selectFormat=async format=>{
   if (popup) {
    await popup.locator('#blockCopyFormat').selectOption(format);
@@ -23,11 +36,9 @@ async function imageExportScenario(page,popup,copy) {
  await card.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
  await card.locator('p').hover();
  const size=await card.boundingBox();
+ await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:'https://chatgpt.com'});
  await selectFormat('svg');
- await expect(copy).toHaveAttribute('aria-label','下载图块 SVG');
- const [download]=await Promise.all([page.waitForEvent('download'),copy.click()]);
- assert.equal(download.suggestedFilename(),'chatgpt-block.svg');
- const svg=await fs.readFile(await download.path(),'utf8');
+ const svg=await copySvg();
  const parsed=await page.evaluate(svg=>{
   const doc=new DOMParser().parseFromString(svg,'image/svg+xml');
   return {root:doc.documentElement.localName,text:[...doc.querySelectorAll('text')].map(node=>node.textContent),paths:doc.querySelectorAll('path').length,rects:doc.querySelectorAll('rect').length};
@@ -42,7 +53,6 @@ async function imageExportScenario(page,popup,copy) {
 
  await selectFormat('png');
  await expect(copy).toHaveAttribute('aria-label','复制图块 PNG');
- await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:'https://chatgpt.com'});
  await copy.click();await expect(copy).toHaveAttribute('data-state','success');
  const png=await page.evaluate(async()=>{
   const clipboard=await navigator.clipboard.read();
@@ -54,12 +64,33 @@ async function imageExportScenario(page,popup,copy) {
  assert.deepEqual(png,{width:2*Math.ceil(size.width),height:2*Math.ceil(size.height),background:[32,33,36,255]});
  await selectFormat('svg');
  await page.locator('#steps-card strong').first().hover();
- const [stepsFile]=await Promise.all([page.waitForEvent('download'),copy.click()]);
- const stepsSvg=await fs.readFile(await stepsFile.path(),'utf8');
+ const stepsSvg=await copySvg();
  assert.deepEqual([...stepsSvg.matchAll(/dominant-baseline="central"[^>]*>(\d+)<\/text>/g)].map(match=>match[1]),['1','2','1']);
  assert.match(stepsSvg,/width="2" height="[^"]+" fill="rgb\(68, 68, 68\)"/);
+ if (!popup) {
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator.clipboard,'write',{configurable:true,value:()=>Promise.reject(new Error('模拟剪贴板拒绝'))});
+  });
+  await copy.click();
+  await expect(copy).toHaveAttribute('aria-label','复制 SVG 失败');
+  await page.evaluate(()=>{
+   delete navigator.clipboard.write;
+   window.originalSupports=ClipboardItem.supports;
+   ClipboardItem.supports=()=>false;
+  });
+  await copy.click();
+  await expect(copy).toHaveAttribute('aria-label','已复制 PNG');
+  const types=await page.evaluate(async()=>{
+   ClipboardItem.supports=window.originalSupports;
+   delete window.originalSupports;
+   return (await navigator.clipboard.read())[0].types;
+  });
+  assert(types.includes('image/png')&&!types.includes('image/svg+xml'));
+ }
  await selectFormat('html');
- console.log('PASS 原生 SVG 图块下载、中文换行、内嵌图片和 PNG 剪贴板');
+ page.off('download',onDownload);
+ assert.deepEqual(downloads,[],'复制图片不应触发下载');
+ console.log('PASS SVG 和 PNG 仅写入剪贴板，保留中文换行和内嵌图片');
 }
 
 async function blockExportScenario(page,popup) {
@@ -198,7 +229,7 @@ async function blockExportScenario(page,popup) {
     </div>
     <div id="chart-download" data-d-component="box" data-d-has-border style="padding:24px"><p>带原生下载的图表</p><div data-chart-widget-download-exclude hidden></div></div>
     <div id="link-download" data-d-component="box" data-d-has-border style="padding:24px"><p>带下载链接的卡片</p><a href="/sample.csv" download>下载数据</a></div>
-    <div id="plan-card" data-d-component="box" data-d-has-border style="display:flex;flex-direction:column;gap:8px;border:1px solid;padding:12px">
+    <div id="plan-card" data-d-component="card" data-d-has-border style="display:flex;flex-direction:column;gap:8px;border:1px solid;padding:12px">
      <p><strong>计划记录</strong></p>
      <div id="plan-grid" data-d-component="grid" style="display:grid;grid-template-columns:1fr 1fr;padding:12px">
       <div><p>已完成 30 项</p><p>每日 30 分钟</p></div><div><p>周期 45 天</p><p>截止 12 月 20 日</p></div>

@@ -15,7 +15,7 @@
   const excluded = `pre,code,textarea,input,select,button:not(${imageTrigger}),[contenteditable="true"]`;
   const nativeExport = '[data-chart-widget-download-exclude],a[download],button:is([data-testid*="download" i],[aria-label^="Download" i],[aria-label^="下载"],[title^="Download" i],[title^="下载"])';
   const unsupported = `input,textarea,select,button:not(${imageControls}),[role="button"]:not(${inlineReference}),[role="radio"],[role="tab"],[contenteditable="true"],iframe,canvas,video,audio,object,embed,${nativeExport}`;
-  const blocks = '[data-d-component="box"],[data-d-component="grid"]';
+  const blocks = '[data-d-component="box"],[data-d-component="grid"],[data-d-component="card"]';
   const numberedSteps = 'ol[data-d-component="list"][data-d-marker-layout="custom"][data-d-marker="number"] > li[data-d-component="list-item"]';
   const htmlTags = new Set('div p span strong b em i small br hr ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tfoot tr th td blockquote code pre a img figure figcaption'.split(' '));
   const svgTags = new Set('svg g path rect circle ellipse line polyline polygon text tspan title'.split(' '));
@@ -24,7 +24,7 @@
   const exportLabels = {
     html: ['复制图块 HTML','已复制','复制失败'],
     png: ['复制图块 PNG','已复制 PNG','复制 PNG 失败'],
-    svg: ['下载图块 SVG','已开始下载 SVG','下载 SVG 失败']
+    svg: ['复制图块 SVG','已复制 SVG','复制 SVG 失败']
   };
   const cssProperties = ['display','box-sizing','width','height','min-width','min-height','max-width','max-height','flex-direction','flex-wrap','flex-grow','flex-shrink','flex-basis','align-items','align-self','justify-content','gap','grid-template-columns','grid-column','grid-row','padding','margin','border','border-radius','background-color','background-clip','color','font-family','font-size','font-weight','font-style','line-height','text-align','text-decoration-line','white-space','overflow','overflow-wrap','aspect-ratio','object-fit','object-position','vertical-align','list-style-type','border-collapse','border-spacing','fill','stroke','stroke-width'];
   const host = document.createElement('div');
@@ -503,8 +503,7 @@
     });
   }
 
-  async function renderPng(block) {
-    const {blob,width,height} = await exportImage(block);
+  async function renderPng({blob,width,height}) {
     const image = await loadImage(blob);
     const canvas = document.createElement('canvas');
     canvas.width = width; canvas.height = height;
@@ -513,25 +512,23 @@
       if (png) resolve(png); else reject(new Error('无法生成 PNG'));
     },'image/png'));
   }
-  async function copyPng(block) {
-    // Pass the promise to Chromium before asynchronous image decoding so the
-    // clipboard request is made while the user click still grants activation.
+  async function copyImage(block, selected) {
     if (!navigator.clipboard?.write || typeof ClipboardItem !== 'function') throw new Error('无法写入图片剪贴板');
-    const png = Promise.resolve().then(() => renderPng(block));
-    await Promise.all([png,navigator.clipboard.write([new ClipboardItem({'image/png':png})])]);
-  }
-  function downloadSvg(blob) {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'chatgpt-block.svg';
-    try {link.click();}
-    finally {setTimeout(() => URL.revokeObjectURL(url),30_000);}
+    const svg = selected === 'svg' && ClipboardItem.supports?.('image/svg+xml');
+    // Share one render and one clipboard item. Apps without SVG paste support can use PNG.
+    const image = Promise.resolve().then(() => exportImage(block));
+    const types = {};
+    if (svg) types['image/svg+xml'] = image.then(({blob}) => blob);
+    types['image/png'] = image.then(renderPng);
+    // Request the write during the click, before image decoding finishes.
+    await Promise.all([...Object.values(types),navigator.clipboard.write([new ClipboardItem(types)])]);
+    return svg ? 'svg' : 'png';
   }
 
-  function feedback(success) {
+  function feedback(success, output = format) {
     clearTimeout(feedbackTimer);
     copy.dataset.state = success ? 'success' : 'error';
-    const message = exportLabels[format][success ? 1 : 2];
+    const message = exportLabels[output][success ? 1 : 2];
     copy.setAttribute('aria-label',message); status.textContent = message;
     copy.title = message;
     feedbackTimer = setTimeout(resetFeedback,1400);
@@ -570,17 +567,14 @@
     const selected = format;
     copying = true; copy.setAttribute('aria-busy','true');
     try {
-      if (selected === 'png') {
-        await copyPng(block);
-      } else if (selected === 'svg') {
-        const {blob} = await exportImage(block);
-        if (!alive()) return;
-        downloadSvg(blob);
+      let output = selected;
+      if (selected === 'png' || selected === 'svg') {
+        output = await copyImage(block,selected);
       } else {
         // Plain text preserves the complete HTML block in Markdown source.
         await writeClipboard(exportBlock(block));
       }
-      if (current === block && selected === format && alive()) feedback(true);
+      if (current === block && selected === format && alive()) feedback(true,output);
     } catch {if (current === block && selected === format && alive()) feedback(false);}
     finally {copying = false; copy.removeAttribute('aria-busy');}
   },options);

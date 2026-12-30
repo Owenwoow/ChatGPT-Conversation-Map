@@ -4,7 +4,7 @@
   const {adapter, blockRules, buildTree} = nav;
   const {selectors, headingTags, acceptsHeading} = adapter;
   const protectedFields = 'form,input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],#prompt-textarea';
-  const candidates = `${headingTags},${blockRules.blocks},[role="heading"],[data-d-component="title"],[data-d-component="card"]`;
+  const candidates = `${headingTags},${blockRules.blocks},[role="heading"],[data-d-component="title"]`;
   const reasons = {
     headingTag: '不是 H1–H6 标题',
     scannedAnswer: '当前索引未找到所属回答',
@@ -19,7 +19,7 @@
     outsidePanel: '位于侧栏或预览面板',
     assistant: '不属于助手回答',
     insideBody: '目标不在回答正文内部',
-    blockComponent: '向上未找到可用的 box 或 grid',
+    blockComponent: '向上未找到可用的 box、grid 或 card',
     blockText: '图块没有文字',
     staticContent: '含交互控件、媒体或原生下载入口',
     imageUrl: '包含不支持的图片地址',

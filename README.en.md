@@ -99,11 +99,11 @@ When a ChatGPT link preview opens on the right, the outline moves out of its way
 
 ### Copy static blocks
 
-Choose an export format under **Chat tools → Copy content blocks**. Hover over a static card or grid and click its top-right button.
+Choose **Chat tools → Copy content blocks → Copy format**. Hover over a static card or grid and click its top-right button to copy it to the clipboard. No file is downloaded.
 
 - **HTML source (default)** copies editable markup and preserves HTTPS image links. Paste it in Obsidian's source mode and switch to reading view.
 - **PNG image** copies an image you can paste into Obsidian as an attachment.
-- **SVG file** downloads a scalable image you can drag into Obsidian. Text, backgrounds, and supported icons remain vector elements. Existing photos and other images are embedded as bitmaps.
+- **SVG image** copies a scalable vector image along with a PNG for apps that cannot paste SVG. If the browser cannot write SVG, the button confirms that only PNG was copied.
 
 Image formats use the layout on the page at export time. Complex CSS effects may differ. If the browser blocks access to an external image, use HTML. Components with a native download use the site's own control.
 
