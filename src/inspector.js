@@ -224,7 +224,7 @@
       boundaryMessage = message;
       const {turns,settings} = getContext();
       const answer = turns.find(t=>t.assistant?.element === message)?.assistant;
-      const indexed = new Set(answer?.headings.map(h=>h.element));
+      const indexed = new Set(answer?.headings.flatMap(h=>h.lines || [h.element]));
       const nearby = Array.from(message.querySelectorAll(diag.candidates)).filter(node=>{
         const rect = node.getBoundingClientRect();
         return rect.bottom>=-innerHeight && rect.top<=innerHeight*2 && diag.eligible(node);

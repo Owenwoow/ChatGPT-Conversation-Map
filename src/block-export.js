@@ -15,8 +15,10 @@
   const excluded = `pre,code,textarea,input,select,button:not(${imageTrigger}),[contenteditable="true"]`;
   const nativeExport = '[data-chart-widget-download-exclude],a[download],button:is([data-testid*="download" i],[aria-label^="Download" i],[aria-label^="下载"],[title^="Download" i],[title^="下载"])';
   const unsupported = `input,textarea,select,button:not(${imageControls}),[role="button"]:not(${inlineReference}),[role="radio"],[role="tab"],[contenteditable="true"],iframe,canvas,video,audio,object,embed,${nativeExport}`;
-  const blocks = '[data-d-component="box"],[data-d-component="grid"],[data-d-component="card"]';
-  const numberedSteps = 'ol[data-d-component="list"][data-d-marker-layout="custom"][data-d-marker="number"] > li[data-d-component="list-item"]';
+  const numberedList = 'ol[data-d-component="list"][data-d-marker-layout="custom"][data-d-marker="number"]';
+  const connectedList = `${numberedList}[data-d-connector="solid"]`;
+  const blocks = `[data-d-component="box"],[data-d-component="grid"],[data-d-component="card"],${connectedList}`;
+  const numberedSteps = `${numberedList} > li[data-d-component="list-item"]`;
   const htmlTags = new Set('div p span strong b em i small br hr ul ol li h1 h2 h3 h4 h5 h6 table thead tbody tfoot tr th td blockquote code pre a img figure figcaption'.split(' '));
   const svgTags = new Set('svg g path rect circle ellipse line polyline polygon text tspan title'.split(' '));
   const dropTags = new Set('script style template noscript iframe object embed form input textarea select button canvas video audio'.split(' '));
@@ -115,6 +117,14 @@
     trace?.('imageUrl', !invalid, invalid || block);
     return !invalid;
   }
+  function isProgressGroup(node) {
+    // Transparent stacks have no border. Each row pairs a label with a clipped
+    // track and a sized fill. A normal column of paragraphs must not match.
+    if (!node.matches('[data-d-component="box"]') || node.childElementCount < 2) return false;
+    const track = ':scope > [data-d-component="box"][data-d-clip="true"][data-d-has-height] > [data-d-component="box"][data-d-has-width][data-d-has-height]';
+    return Array.from(node.children).every(row => row.matches('[data-d-component="box"]') &&
+      row.querySelector(':scope > [data-d-component="row"]') && row.querySelector(track));
+  }
   function findBlock(target, trace) {
     if (!(target instanceof Element)) return null;
     const skip = target.closest(`${excluded},${hidden}`);
@@ -131,11 +141,16 @@
     if (role !== 'assistant') return null;
     const body = message.querySelector(adapter.selectors.body) || message;
     trace?.('insideBody', target !== body && body.contains(target), body);
+    const report = adapter.richReport?.(target.closest(adapter.selectors.richResponse));
     let candidate = null;
     for (let node = target; node && node !== body && body.contains(node); node = node.parentElement) {
       const matches = node.matches(blocks);
       trace?.('blockComponent', matches, node);
       if (!matches) continue;
+      if (report && (node === report.frame || node === report.body)) {
+        trace?.('standaloneBlock', false, node);
+        break;
+      }
       const hasText = !!node.textContent.trim();
       trace?.('blockText', hasText, node);
       if (!hasText || !canExport(node, trace)) continue;
@@ -143,7 +158,8 @@
       const visible = rect.width >= 160 && rect.height >= 48 && style.visibility === 'visible';
       trace?.('blockSize', visible, node);
       if (!visible) continue;
-      const surface = node.matches('[data-d-component="grid"],[data-d-has-border]') || !['transparent','rgba(0, 0, 0, 0)'].includes(style.backgroundColor);
+      const surface = node.matches(`[data-d-component="grid"],[data-d-has-border],${connectedList}`) ||
+        !['transparent','rgba(0, 0, 0, 0)'].includes(style.backgroundColor) || isProgressGroup(node);
       trace?.('blockSurface', surface, node);
       if (surface) candidate = node;
     }
@@ -534,7 +550,8 @@
     feedbackTimer = setTimeout(resetFeedback,1400);
   }
   function validTarget() {
-    if (!alive() || !enabled || !current?.isConnected || route !== adapter.getKey() || current.closest(hidden) || !canExport(current)) {hide(); return null;}
+    // The answer may have changed layout since pointerover.
+    if (!alive() || !enabled || !current?.isConnected || route !== adapter.getKey() || findBlock(current) !== current || !inTranscript(current)) {hide(); return null;}
     return current;
   }
   async function writeClipboard(text) {

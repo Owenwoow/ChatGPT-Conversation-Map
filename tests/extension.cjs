@@ -8,7 +8,10 @@ const path=require('node:path');
  const channel=process.env.EXTENSION_TEST_BROWSER ?? 'chromium';
  let context;
  try {
-  context=await chromium.launchPersistentContext(profile,{headless:true,channel,viewport:{width:1600,height:1000},args:[`--disable-extensions-except=${dir}`,`--load-extension=${dir}`]});
+  // Worker-opened tabs can start navigating before Playwright attaches its fixture route.
+  // Keep those first requests offline too, without changing the user's browser.
+  context=await chromium.launchPersistentContext(profile,{headless:true,channel,viewport:{width:1600,height:1000},
+    args:[`--disable-extensions-except=${dir}`,`--load-extension=${dir}`,'--host-resolver-rules=MAP chatgpt.com ~NOTFOUND']});
   const page=await context.newPage();
   await context.route('https://chatgpt.com/**',route=>route.fulfill({path:path.join(__dirname,'fixture.html'),contentType:'text/html'}));
   await page.goto('https://chatgpt.com/c/extension-test');
@@ -119,6 +122,7 @@ const path=require('node:path');
   await other.close();
   await root.locator('.tick').nth(2).focus();await page.keyboard.press('Tab');await expect(bookmark).toBeFocused();
   await page.keyboard.press('Space');await expect(root.locator('.tick').nth(2)).toHaveClass(/marked/);await expect(bookmark).toBeEnabled();
+  await expect(bookmark).toBeFocused();
   await page.keyboard.press('Space');await expect(root.locator('.tick').nth(2)).not.toHaveClass(/marked/);
   console.log('PASS 轮次标记、刷新持久化、会话隔离及跨页面同步');
   await popup.locator('#autoCollapse').check();

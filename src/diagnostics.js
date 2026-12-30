@@ -11,6 +11,8 @@
     headingBody: '标题不在扫描的正文内',
     outlineExcluded: '位于代码、表格、按钮、隐藏区域等排除范围内',
     richResponseDirectChild: '标题不在富文本回答的第一层',
+    reportChapter: '不属于报告正文的直接章节标题',
+    reportTitle: '不属于报告封面主标题或正文章节',
     isRichCoverHeading: '不是直接子标题，也不符合封面标题规则',
     legacyOutlineExcluded: '属于旧版卡片内部的标题',
     headingText: '标题内容为空',
@@ -19,12 +21,13 @@
     outsidePanel: '位于侧栏或预览面板',
     assistant: '不属于助手回答',
     insideBody: '目标不在回答正文内部',
-    blockComponent: '向上未找到可用的 box、grid 或 card',
+    blockComponent: '向上未找到可用的 box、grid、card 或连接式步骤列表',
+    standaloneBlock: '整篇报告的外框或正文容器不作为单个图块',
     blockText: '图块没有文字',
     staticContent: '含交互控件、媒体或原生下载入口',
     imageUrl: '包含不支持的图片地址',
     blockSize: '宽不足 160、高不足 48 像素或不可见',
-    blockSurface: '没有网格、边框或可见背景',
+    blockSurface: '没有网格、边框、可见背景、连接式步骤或进度条组',
     inTranscript: '不在当前会话的有效回答中',
     blockCopyEnabled: '图块复制设置已关闭'
   };
@@ -44,12 +47,13 @@
     const attrs = {};
     const component = node.getAttribute('data-d-component');
     if (component != null) attrs['data-d-component'] = /^[a-z]{1,16}(-[a-z]{1,12}){0,2}$/.test(component) ? component : '?';
-    for (const key of ['data-dil-response','data-d-has-border','data-message-content','data-chart-widget-download-exclude',
+    for (const key of ['data-dil-response','data-d-has-border','data-d-has-height','data-d-has-width','data-message-content','data-chart-widget-download-exclude',
       'data-user-message-bubble','hidden','inert','download']) {
       if (node.hasAttribute(key)) attrs[key] = true;
     }
     for (const [key, pattern] of Object.entries({
       'data-message-author-role': /^(assistant|user)$/, 'data-d-size': /^(2xl|xl|lg|md|sm|xs)$/,
+      'data-d-clip': /^(true|false)$/, 'data-d-connector': /^solid$/, 'data-d-marker': /^number$/, 'data-d-marker-layout': /^(custom|native)$/,
       'data-d-tabular-nums': /^(true|false)$/, 'aria-hidden': /^(true|false)$/, 'aria-level': /^[1-6]$/,
       'data-markdown-text-style': /^assistant-message$/, role: /^(button|heading|tab|radio|dialog|toolbar|main|complementary)$/
     })) {
@@ -148,7 +152,7 @@
       acceptsHeading(heading,record) && record('headingText', !!heading.textContent.trim(), heading);
     const headingEnd = trace.length;
     const headings = answer?.headings || [];
-    const index = headings.findIndex(h=>h.element === heading);
+    const index = headings.findIndex(h=>h.element === heading || h.lines?.includes(heading));
     const block = blockRules.findBlock(target,record);
     const exportable = !!block && record('inTranscript',blockRules.inTranscript(block),block) &&
       record('blockCopyEnabled',settings.blockCopyEnabled,block);

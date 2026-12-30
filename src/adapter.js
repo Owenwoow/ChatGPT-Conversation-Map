@@ -82,18 +82,37 @@
   }
 
   const headingTags = 'h1,h2,h3,h4,h5,h6';
+  const coverTitle = 'h1[data-d-component="title"][data-d-size="2xl"]:not([data-d-tabular-nums="true"])';
+
+  // A report can wrap its cover and all chapters in a single bordered box.
+  // Distinguish it from a normal card before promoting any nested headings.
+  function richReport(response) {
+    if (response?.childElementCount !== 1) return null;
+    const frame = response.firstElementChild;
+    if (!frame.matches(':is([data-d-component="box"],[data-d-component="card"])[data-d-has-border]') || frame.childElementCount !== 2) return null;
+    const [cover, body] = frame.children;
+    if (!cover.matches('[data-d-component="box"]') || !body.matches('[data-d-component="box"]')) return null;
+    const title = cover.querySelector(`:scope > [data-d-component="box"] > ${coverTitle}:first-child`);
+    if (!title || body.querySelectorAll(':scope > h2[data-d-component="title"]:not([data-d-tabular-nums="true"])').length < 2) return null;
+    const lines = [title];
+    for (let next = title.nextElementSibling; next?.matches(coverTitle); next = next.nextElementSibling) {
+      if (next.closest(SELECTORS.outlineExcluded)) break;
+      lines.push(next);
+    }
+    return {frame, body, lines};
+  }
 
   function isRichCoverHeading(heading, response) {
     // A rich answer can put its document title in a cover card before the chapters.
     const box = heading.parentElement;
-    return heading.matches('h1:first-child[data-d-component="title"][data-d-size="2xl"]:not([data-d-tabular-nums="true"])') &&
+    return heading.matches(`${coverTitle}:first-child`) &&
       box.parentElement === response && box.matches('[data-d-component="box"][data-d-has-border]') &&
       box === response.querySelector(`:scope > :is(${headingTags},[data-d-component="box"],[data-d-component="grid"],[data-d-component="card"])`) &&
       !response.querySelector(':scope > h1') && !!response.querySelector(':scope > h2');
   }
 
   // Keep the inspector on exactly the same path as the production filter.
-  function acceptsHeading(element, trace) {
+  function acceptsHeading(element, trace, reports) {
     const excluded = element.closest(SELECTORS.outlineExcluded);
     trace?.('outlineExcluded', !excluded, excluded || element);
     if (excluded) return false;
@@ -103,6 +122,16 @@
       const direct = element.parentElement === response;
       trace?.('richResponseDirectChild', direct, response);
       if (direct) return true;
+      if (reports && !reports.has(response)) reports.set(response,richReport(response));
+      const report = reports ? reports.get(response) : richReport(response);
+      if (report) {
+        const chapter = element.parentElement === report.body && !element.matches('[data-d-tabular-nums="true"]');
+        trace?.('reportChapter', chapter, report.body);
+        if (chapter) return true;
+        const title = report.lines.includes(element);
+        trace?.('reportTitle', title, element);
+        return title;
+      }
       const cover = isRichCoverHeading(element, response);
       trace?.('isRichCoverHeading', cover, element);
       return cover;
@@ -113,14 +142,17 @@
   }
 
   function headingRecords(body, messageId) {
+    const reports = new Map();
     return Array.from(body.querySelectorAll(headingTags))
-      .filter(element => acceptsHeading(element))
-      .map((element, index) => ({
-        id: `${messageId}:heading:${index}`,
-        level: Number(element.tagName.slice(1)),
-        text: (element.textContent || '').replace(/\s+/g, ' ').trim(),
-        element
-      })).filter(heading => heading.text);
+      .filter(element => acceptsHeading(element, null, reports))
+      .flatMap((element, index) => {
+        const lines = reports.get(element.closest(SELECTORS.richResponse))?.lines;
+        const isTitle = lines?.includes(element);
+        if (isTitle && lines[0] !== element) return [];
+        const text = isTitle ? lines.map(line => line.textContent).join(' ') : element.textContent;
+        return {id: `${messageId}:heading:${index}`, level: Number(element.tagName.slice(1)),
+          text: text.replace(/\s+/g, ' ').trim(), element, ...(isTitle ? {lines} : {})};
+      }).filter(heading => heading.text);
   }
 
   function scan(options) {
@@ -225,7 +257,8 @@
     return {editor, anchor: container && isVisible(container) ? container : editor};
   }
   function isComposer(element) {
-    return !!element?.closest?.('#prompt-textarea, textarea, [contenteditable="true"]');
+    return !!element?.closest?.('#prompt-textarea, textarea, [contenteditable="true"]') &&
+      !element.closest(`${SELECTORS.message}, ${SELECTORS.sidePanel}`);
   }
   function isSendButton(element) {
     return !!element?.closest?.('[data-testid="send-button"], [data-testid="composer-submit-button"], button[aria-label="Send prompt"], button[aria-label="发送提示"], button[aria-label="发送"]');
@@ -245,7 +278,7 @@
     if(open)return {open:true,button:open};
     return buttons.some(button=>button.getAttribute('aria-expanded')==='false')?{open:false,button:null}:null;
   }
-  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, findComposer, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading };
+  ns.adapter = { scan, getKey, isDraftKey, getScrollRoot, getContentRect, getRightPanel, findComposer, isComposer, isSendButton, isNewChatControl, sidebarState, selectors: SELECTORS, headingTags, acceptsHeading, richReport };
   // Direct aliases keep consumers independent of the adapter's internal organization.
   ns.scan = scan;
   ns.getScrollRoot = getScrollRoot;

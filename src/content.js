@@ -385,7 +385,9 @@
     bookmarkButton.hidden=!settings.bookmarksEnabled;
     const marked=settings.bookmarksEnabled && bookmarks.has(previewTurnId);
     const stable=previewTurnId && !previewTurnId.startsWith('local-') && !adapter.isDraftKey(currentKey);
-    bookmarkButton.disabled=!settings.bookmarksEnabled || !stable || bookmarkLoading || bookmarkWrites.has(bookmarkKey(currentKey,previewTurnId)) || !hasStorage();
+    // Temporarily disabling a focused button drops keyboard focus during a storage round trip.
+    bookmarkButton.disabled=!settings.bookmarksEnabled || !stable || !hasStorage();
+    bookmarkButton.setAttribute('aria-disabled',String(bookmarkButton.disabled || bookmarkLoading || bookmarkWrites.has(bookmarkKey(currentKey,previewTurnId))));
     bookmarkButton.setAttribute('aria-pressed',String(marked));
     bookmarkButton.setAttribute('aria-label',marked?'取消标记此轮对话':'标记此轮对话');
     bookmarkButton.title=stable?(marked?'取消标记':'标记此轮对话'):(adapter.isDraftKey(currentKey)?'会话保存后可标记此轮对话':'当前轮次暂不可标记');
@@ -788,7 +790,7 @@
   bookmarkButton.addEventListener('click',async()=>{
     if(!contextAlive())return;
     const key=currentKey, id=previewTurnId;
-    if(bookmarkButton.disabled || !id)return;
+    if(bookmarkButton.getAttribute('aria-disabled')==='true' || !id)return;
     const marked=bookmarks.has(id), storageKey=bookmarkKey(key,id);
     bookmarkWrites.add(storageKey);updateBookmarkButton();
     try {

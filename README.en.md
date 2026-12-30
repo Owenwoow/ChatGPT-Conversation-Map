@@ -99,7 +99,9 @@ When a ChatGPT link preview opens on the right, the outline moves out of its way
 
 ### Copy static blocks
 
-Choose **Chat tools → Copy content blocks → Copy format**. Hover over a static card or grid and click its top-right button to copy it to the clipboard. No file is downloaded.
+Choose **Chat tools → Copy content blocks → Copy format**. Hover over a static card, grid, group of progress bars, or numbered steps with connecting lines. Click the top-right button to copy the block to the clipboard. No file is downloaded.
+
+When the cover and chapters share one report frame, hover over an individual block to copy it separately. For ordinary numbered lists and charts with their own menus, use the page's built-in controls.
 
 - **HTML source (default)** copies editable markup and preserves HTTPS image links. Paste it in Obsidian's source mode and switch to reading view.
 - **PNG image** copies an image you can paste into Obsidian as an attachment.

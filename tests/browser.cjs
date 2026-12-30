@@ -6,6 +6,7 @@ const assert=require('node:assert/strict');
  const browser=await chromium.launch({headless:true});
  await require('./prompts-scenario.cjs')(browser);
  await require('./inspector-scenario.cjs')(browser);
+ await require('./rich-report-scenario.cjs')(browser);
  await require('./quote-return-scenario.cjs')(browser);
  await require('./question-navigation-scenario.cjs')(browser);
  const page=await browser.newPage({viewport:{width:1600,height:1000},reducedMotion:'reduce'});
